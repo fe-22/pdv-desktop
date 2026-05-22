@@ -4,7 +4,6 @@ import time
 import threading
 import traceback
 import uvicorn
-import sqlite3
 from datetime import datetime
 from pathlib import Path
 
@@ -23,6 +22,7 @@ from PySide6.QtGui import QIcon
 
 try:
     from app.ui.main_window import MainWindow
+    from app.core.config import settings
     try:
         from app.db.migrations import MigrationEngine
     except ImportError:
@@ -34,10 +34,10 @@ except ImportError as e:
     print(f"Caminho base tentado: {BASE_DIR}")
     sys.exit(1)
 
-API_PORT = 8000
-API_HOST = "127.0.0.1"
+API_PORT = settings.api_port
+API_HOST = settings.api_host
 API_URL = f"http://{API_HOST}:{API_PORT}"
-DB_PATH = os.path.join(BASE_DIR, "storage.db")
+DB_PATH = settings.db_file_path
 
 # --- 3. AUTO-MIGRAÇÃO ---
 def run_database_migrations():
@@ -60,7 +60,7 @@ def start_server():
 # --- 5. EXECUÇÃO PRINCIPAL ---
 def main():
     app = QApplication(sys.argv)
-    app.setApplicationName("Bertolini ERP")
+    app.setApplicationName("FTHEC ERP")
 
     try:
         if getattr(sys, 'frozen', False):

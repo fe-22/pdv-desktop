@@ -24,9 +24,15 @@ class Settings(BaseSettings):
     api_base_url: str = Field(default="http://127.0.0.1:8765", validation_alias="API_BASE_URL")
     
     # URL usada pelo SQLAlchemy (Async)
+    # Aceita DATABASE_URL (padrão) e DB_URL (legado)
     database_url: str = Field(default=f"sqlite+aiosqlite:///{DB_FILE}", validation_alias="DATABASE_URL")
+    db_url_legacy: str | None = Field(default=None, validation_alias="DB_URL")
     
     # Caminho físico usado pelo MigrationEngine (SQLite puro)
     db_file_path: str = DB_FILE
+
+    @property
+    def effective_database_url(self) -> str:
+        return self.database_url or self.db_url_legacy or f"sqlite+aiosqlite:///{DB_FILE}"
 
 settings = Settings()

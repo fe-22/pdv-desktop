@@ -1,13 +1,14 @@
 import sqlite3
 from datetime import datetime
 from app.core.auth import current_session
+from app.core.config import settings
 
 class AuditLogger:
     @staticmethod
     def log(action: str, detail: str, level="INFO"):
         """Grava a ação do usuário no banco de dados de logs."""
         try:
-            conn = sqlite3.connect("test.db")
+            conn = sqlite3.connect(settings.db_file_path)
             cursor = conn.cursor()
             
             # Garante que a tabela de logs existe
@@ -41,12 +42,3 @@ class AuditLogger:
             print(f"❌ Erro ao gravar log: {e}")
 
 print("🛡️ Sentinela de Auditoria Ativado!")
-
-@staticmethod
-def log(action: str, detail: str, level="INFO"):
-        # ... (seu código de gravar no banco continua igual)
-        
-        # Se o nível for CRITICAL, avisa o dono na hora!
-        if level == "CRITICAL":
-            from app.utils.bot_engine import BotEngine
-            BotEngine.enviar_alerta(f"*AÇÃO CRÍTICA:* {action}\n*DETALHE:* {detail}", nivel="CRITICAL")

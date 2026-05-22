@@ -35,20 +35,16 @@ def create_app() -> FastAPI:
         except Exception as e:
             print(f"⚠️ Aviso no startup do banco: {e}")
 
-    # --- NOVO: ROTA DE SINCRONIZAÇÃO (TELEMETRIA MASTER) ---
-    # Esta rota recebe os dados que o 'CloudSyncEngine' envia
-    @app.post("/api/sync")
-    async def receive_sync(request: Request):
+    @app.post("/api/fthec/sync")
+    async def receive_fthec_sync(request: Request):
         try:
             data = await request.json()
             unit_id = data.get("unit_id")
             total_sales = data.get("total_sales", 0.0)
             
-            # Aqui gravamos no banco MASTER para aparecer na sua MonitoringPage
             conn = sqlite3.connect("test.db")
             cursor = conn.cursor()
             
-            # Garante que a tabela de vendas existe no Master
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS sales (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,19 +54,18 @@ def create_app() -> FastAPI:
                 )
             """)
             
-            # Insere o registro vindo da nuvem
             cursor.execute("""
                 INSERT INTO sales (total_value, payment_method, timestamp)
                 VALUES (?, ?, ?)
-            """, (total_sales, f"SYNC_FROM_{unit_id}", datetime.now().isoformat()))
+            """, (total_sales, f"FTHEC_SYNC_FROM_{unit_id}", datetime.now().isoformat()))
             
             conn.commit()
             conn.close()
             
-            print(f"📡 [CLOUD] Dados recebidos da Unidade {unit_id}: R$ {total_sales}")
-            return {"status": "success", "message": "Dados integrados ao Hub Master"}
+            print(f"📡 [FTHEC SYNC] Dados recebidos da Unidade {unit_id}: R$ {total_sales}")
+            return {"status": "success", "message": "Dados integrados ao hub FTHEC"}
         except Exception as e:
-            print(f"❌ [CLOUD ERROR] Falha na sincronização: {e}")
+            print(f"❌ [FTHEC SYNC ERROR] Falha na sincronização: {e}")
             return {"status": "error", "detail": str(e)}
 
     # --- IMPORTAÇÃO DE ROTAS ORIGINAIS ---
@@ -113,7 +108,7 @@ def create_app() -> FastAPI:
         app.include_router(create_dummy_router("reports"), prefix="/reports")
 
     @app.get("/")
-    def root(): return {"status": "online", "server": "Bertolini Cloud Hub"}
+    def root(): return {"status": "online", "server": "FTHEC ERP Hub"}
 
     return app
 

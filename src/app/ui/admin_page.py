@@ -1,4 +1,5 @@
 from __future__ import annotations
+import csv
 import secrets
 import sqlite3
 import re
@@ -7,7 +8,7 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, 
     QPushButton, QTableWidget, QTableWidgetItem, QComboBox, 
     QDateEdit, QGroupBox, QFormLayout, QFrame, QMessageBox, 
-    QHeaderView, QTabWidget, QGridLayout, QScrollArea, QApplication, QCheckBox
+    QHeaderView, QTabWidget, QGridLayout, QScrollArea, QApplication, QCheckBox, QFileDialog
 )
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QColor, QIcon, QCursor
@@ -81,7 +82,7 @@ class AdminPage(QWidget):
         header.setFixedHeight(70)
         head_lay = QHBoxLayout(header)
         
-        title = QLabel("🛡️ BERTOLINI COMMAND CENTER - GESTÃO DE LICENÇAS")
+        title = QLabel("🛡️ FTHEC COMMAND CENTER - GESTÃO DE LICENÇAS")
         title.setStyleSheet("font-size: 20px; font-weight: bold; color: #ecf0f1; background: transparent;")
         
         btn_logout = QPushButton("Sair do Admin")
@@ -113,9 +114,15 @@ class AdminPage(QWidget):
         # Aba 2: Novo Cadastro (Completo)
         self.tab_add = QWidget()
         self.setup_add_tab()
+        self.tab_audit = QWidget()
+        self.setup_audit_tab()
+        self.tab_leads = QWidget()
+        self.setup_leads_tab()
         
         self.tabs.addTab(self.tab_list, "🏢 Clientes Ativos")
         self.tabs.addTab(self.tab_add, "➕ Nova Implantação Customizada")
+        self.tabs.addTab(self.tab_audit, "🛡️ Auditoria de Acesso")
+        self.tabs.addTab(self.tab_leads, "📞 Leads de Teste")
         
         layout.addWidget(self.tabs)
 
@@ -215,7 +222,7 @@ class AdminPage(QWidget):
         lay.addWidget(group_end)
 
         # --- SELETOR DE MÓDULOS (CUSTOMIZAÇÃO) ---
-        group_mod = QGroupBox("📦 Módulos Habilitados (Bertolini Custom)")
+        group_mod = QGroupBox("📦 Módulos Habilitados (FTHEC Custom)")
         mod_lay = QGridLayout(group_mod)
         
         self.chk_vendas = QCheckBox("🛒 Vendas (PDV)"); self.chk_vendas.setChecked(True)
@@ -266,6 +273,64 @@ class AdminPage(QWidget):
         btn_save.clicked.connect(self.handle_save)
         lay.addWidget(btn_save)
         lay.addStretch()
+
+    def setup_audit_tab(self):
+        lay = QVBoxLayout(self.tab_audit)
+        lay.setContentsMargins(20, 20, 20, 20)
+
+        top = QHBoxLayout()
+        self.input_audit_search = QLineEdit()
+        self.input_audit_search.setPlaceholderText("🔍 Buscar por usuário, ação ou detalhe...")
+        self.input_audit_search.textChanged.connect(self.load_audit_logs)
+
+        btn_refresh = QPushButton("🔄 Atualizar")
+        btn_refresh.setStyleSheet("background-color: #7f8c8d; color: white; padding: 6px;")
+        btn_refresh.clicked.connect(self.load_audit_logs)
+
+        top.addWidget(self.input_audit_search)
+        top.addWidget(btn_refresh)
+        lay.addLayout(top)
+
+        self.table_audit = QTableWidget(0, 6)
+        self.table_audit.setHorizontalHeaderLabels(["Data/Hora", "Usuário", "Papel", "Ação", "Detalhe", "Nível"])
+        self.table_audit.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.table_audit.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.table_audit.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeToContents)
+        lay.addWidget(self.table_audit)
+
+        self.load_audit_logs()
+
+    def setup_leads_tab(self):
+        lay = QVBoxLayout(self.tab_leads)
+        lay.setContentsMargins(20, 20, 20, 20)
+
+        top = QHBoxLayout()
+        self.input_lead_search = QLineEdit()
+        self.input_lead_search.setPlaceholderText("🔍 Buscar por login, empresa, telefone, email ou resultado...")
+        self.input_lead_search.textChanged.connect(self.load_trial_leads)
+
+        btn_refresh = QPushButton("🔄 Atualizar")
+        btn_refresh.setStyleSheet("background-color: #7f8c8d; color: white; padding: 6px;")
+        btn_refresh.clicked.connect(self.load_trial_leads)
+
+        btn_export = QPushButton("📤 Exportar CSV")
+        btn_export.setStyleSheet("background-color: #2980b9; color: white; padding: 6px;")
+        btn_export.clicked.connect(self.export_trial_leads_csv)
+
+        top.addWidget(self.input_lead_search)
+        top.addWidget(btn_refresh)
+        top.addWidget(btn_export)
+        lay.addLayout(top)
+
+        self.table_leads = QTableWidget(0, 9)
+        self.table_leads.setHorizontalHeaderLabels([
+            "Data/Hora", "Login", "Nome", "Empresa", "Telefone", "Email", "Origem", "Resultado", "Detalhe"
+        ])
+        self.table_leads.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.table_leads.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        lay.addWidget(self.table_leads)
+
+        self.load_trial_leads()
 
     # --- CÉREBRO DE AUTOMAÇÃO (BRASIL API) ---
     def search_cnpj(self):
@@ -450,3 +515,113 @@ class AdminPage(QWidget):
                 conn.close()
                 self.load_clients()
             except Exception as e: pass
+
+    def load_audit_logs(self):
+        self.table_audit.setRowCount(0)
+        filter_txt = self.input_audit_search.text().strip().lower()
+
+        try:
+            conn = sqlite3.connect(settings.db_file_path)
+            cursor = conn.cursor()
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS audit_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp DATETIME,
+                    user_name TEXT,
+                    user_role TEXT,
+                    action TEXT,
+                    detail TEXT,
+                    level TEXT
+                )
+            """)
+            rows = cursor.execute("""
+                SELECT timestamp, user_name, user_role, action, detail, level
+                FROM audit_logs
+                ORDER BY id DESC
+                LIMIT 500
+            """).fetchall()
+            conn.close()
+
+            for row_data in rows:
+                if filter_txt:
+                    line = " ".join([str(v or "") for v in row_data]).lower()
+                    if filter_txt not in line:
+                        continue
+
+                row = self.table_audit.rowCount()
+                self.table_audit.insertRow(row)
+                for i, val in enumerate(row_data):
+                    self.table_audit.setItem(row, i, QTableWidgetItem(str(val or "")))
+        except Exception as e:
+            print(f"Erro auditoria: {e}")
+
+    def load_trial_leads(self):
+        self.table_leads.setRowCount(0)
+        filter_txt = self.input_lead_search.text().strip().lower()
+
+        try:
+            conn = sqlite3.connect(settings.db_file_path)
+            cursor = conn.cursor()
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS trial_leads (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp DATETIME NOT NULL,
+                    login TEXT,
+                    display_name TEXT,
+                    company_name TEXT,
+                    phone TEXT,
+                    email TEXT,
+                    source TEXT,
+                    outcome TEXT,
+                    detail TEXT
+                )
+            """)
+            rows = cursor.execute("""
+                SELECT timestamp, login, display_name, company_name, phone, email, source, outcome, detail
+                FROM trial_leads
+                ORDER BY id DESC
+                LIMIT 1000
+            """).fetchall()
+            conn.close()
+
+            for row_data in rows:
+                if filter_txt:
+                    line = " ".join([str(v or "") for v in row_data]).lower()
+                    if filter_txt not in line:
+                        continue
+
+                row = self.table_leads.rowCount()
+                self.table_leads.insertRow(row)
+                for i, val in enumerate(row_data):
+                    self.table_leads.setItem(row, i, QTableWidgetItem(str(val or "")))
+        except Exception as e:
+            print(f"Erro leads: {e}")
+
+    def export_trial_leads_csv(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Exportar Leads",
+            "leads_teste.csv",
+            "CSV (*.csv)"
+        )
+        if not path:
+            return
+
+        try:
+            conn = sqlite3.connect(settings.db_file_path)
+            cursor = conn.cursor()
+            rows = cursor.execute("""
+                SELECT timestamp, login, display_name, company_name, phone, email, source, outcome, detail
+                FROM trial_leads
+                ORDER BY id DESC
+            """).fetchall()
+            conn.close()
+
+            with open(path, "w", newline="", encoding="utf-8") as f:
+                w = csv.writer(f)
+                w.writerow(["timestamp", "login", "display_name", "company_name", "phone", "email", "source", "outcome", "detail"])
+                w.writerows(rows)
+
+            QMessageBox.information(self, "Exportação", f"Leads exportados com sucesso:\n{path}")
+        except Exception as e:
+            QMessageBox.critical(self, "Erro", f"Falha ao exportar leads:\n{e}")

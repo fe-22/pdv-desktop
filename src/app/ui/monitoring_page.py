@@ -47,7 +47,7 @@ class MonitoringPage(QWidget):
         header.setStyleSheet("background-color: #2c3e50; border-radius: 10px; padding: 15px;")
         h_lay = QHBoxLayout(header)
         
-        lbl_title = QLabel("📡 CENTRAL DE MONITORAMENTO BERTOLINI CLOUD")
+        lbl_title = QLabel("📡 CENTRAL DE MONITORAMENTO FTHEC")
         lbl_title.setStyleSheet("color: white; font-size: 20px; font-weight: bold;")
         
         self.lbl_status = QLabel("● SISTEMA ONLINE")
@@ -72,7 +72,7 @@ class MonitoringPage(QWidget):
         kpi_frame = QFrame()
         kpi_frame.setStyleSheet("background: #f8f9fa; border: 1px solid #ddd; border-radius: 8px;")
         kpi_lay = QVBoxLayout(kpi_frame)
-        self.lbl_total_sales = QLabel("Vendas Totais (Nuvem)\nR$ 0,00")
+        self.lbl_total_sales = QLabel("Vendas Totais (Sincronizadas)\nR$ 0,00")
         self.lbl_total_sales.setStyleSheet("font-size: 18px; font-weight: bold; color: #27ae60;")
         self.lbl_active_users = QLabel("Unidades Conectadas: 0")
         self.lbl_active_users.setStyleSheet("font-weight: bold; color: #2980b9;")
@@ -114,17 +114,16 @@ class MonitoringPage(QWidget):
             cursor.execute("SELECT SUM(total_value) FROM sales")
             res_total = cursor.fetchone()[0]
             total_global = res_total if res_total else 0.0
-            self.lbl_total_sales.setText(f"Vendas Totais (Nuvem)\nR$ {total_global:,.2f}")
+            self.lbl_total_sales.setText(f"Vendas Totais (Sincronizadas)\nR$ {total_global:,.2f}")
             
-            # 3. Busca unidades únicas que já enviaram dados (Baseado no ID que criamos no server)
-            # Filtramos por payment_method que contenha 'SYNC_FROM_'
+            # 3. Busca unidades únicas que já enviaram dados
             cursor.execute("""
                 SELECT 
                     payment_method, 
                     MAX(timestamp), 
                     SUM(total_value) 
                 FROM sales 
-                WHERE payment_method LIKE 'SYNC_FROM_%'
+                WHERE payment_method LIKE 'FTHEC_SYNC_FROM_%'
                 GROUP BY payment_method
             """)
             unidades_reais = cursor.fetchall()
@@ -133,7 +132,7 @@ class MonitoringPage(QWidget):
             self.lbl_active_users.setText(f"Unidades Conectadas: {len(unidades_reais)}")
             
             for method, last_sync, unit_total in unidades_reais:
-                unit_id = method.replace("SYNC_FROM_", "")
+                unit_id = method.replace("FTHEC_SYNC_FROM_", "")
                 row = self.table_units.rowCount()
                 self.table_units.insertRow(row)
                 

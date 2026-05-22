@@ -48,7 +48,7 @@ class SettingsPage(QWidget):
         self.tab_visual = QWidget()
         self.setup_visual_tab(self.tab_visual)
 
-        self.tabs.addTab(self.tab_system, "🏢 Unidade & Nuvem")
+        self.tabs.addTab(self.tab_system, "🏢 Unidade & Sincronização")
         self.tabs.addTab(self.tab_visual, "🎨 Identidade Visual")
 
         layout.addWidget(self.tabs)
@@ -91,24 +91,24 @@ class SettingsPage(QWidget):
         f_lay.addRow("CNPJ/CPF:", self.edit_cnpj)
         lay.addWidget(group)
 
-        # 3. Nuvem & Suporte (Para monitoramento remoto)
-        cloud_group = QGroupBox("🌐 Sincronização & Suporte Remoto")
+        # 3. Sincronização FTHEC & Suporte
+        cloud_group = QGroupBox("🌐 Sincronização FTHEC & Suporte")
         cloud_lay = QVBoxLayout(cloud_group)
         
-        self.lbl_cloud_status = QLabel("Status: Conectado ao Servidor Bertolini Cloud")
+        self.lbl_cloud_status = QLabel("Status: Pronto para sincronização FTHEC")
         self.lbl_cloud_status.setStyleSheet("color: #27ae60; font-weight: bold;")
         
         self.progress_sync = QProgressBar()
         self.progress_sync.setVisible(False)
         self.progress_sync.setFixedHeight(10)
         
-        btn_manual_sync = QPushButton("🔄 Forçar Sincronização Agora")
+        btn_manual_sync = QPushButton("🔄 Sincronizar Agora")
         btn_manual_sync.setStyleSheet("background-color: #3498db; color: white; font-weight: bold; height: 30px; border-radius: 4px;")
         btn_manual_sync.clicked.connect(self.run_manual_sync)
 
-        btn_support = QPushButton("🎧 Solicitar Suporte Remoto (Kevin Bertolini)")
+        btn_support = QPushButton("🎧 Solicitar Suporte Remoto")
         btn_support.setStyleSheet("background-color: #e67e22; color: white; font-weight: bold; height: 30px; border-radius: 4px;")
-        btn_support.clicked.connect(lambda: QMessageBox.information(self, "Suporte", "Solicitação enviada ao painel central! O técnico entrará em contato em breve."))
+        btn_support.clicked.connect(lambda: QMessageBox.information(self, "Suporte", "Solicitação registrada para o suporte técnico."))
         
         cloud_lay.addWidget(self.lbl_cloud_status)
         cloud_lay.addWidget(self.progress_sync)
@@ -204,10 +204,11 @@ class SettingsPage(QWidget):
     def run_manual_sync(self):
         self.progress_sync.setVisible(True)
         self.progress_sync.setRange(0, 0)
-        self.lbl_cloud_status.setText("Status: Sincronizando dados com Bertolini Cloud...")
+        self.lbl_cloud_status.setText("Status: Sincronizando dados FTHEC...")
         self.lbl_cloud_status.setStyleSheet("color: #2980b9; font-weight: bold;")
 
-        self.sync_engine = CloudSyncEngine()
+        unit_id = self.edit_cnpj.text().strip() or "001"
+        self.sync_engine = CloudSyncEngine(unit_id=unit_id)
         self.sync_engine.sync_finished.connect(self.on_sync_complete)
         self.sync_engine.start()
 
@@ -221,6 +222,11 @@ class SettingsPage(QWidget):
             self.lbl_cloud_status.setStyleSheet("color: #c0392b; font-weight: bold;")
 
     def toggle_theme(self, checked):
+        if not checked:
+            self.check_dark.blockSignals(True)
+            self.check_dark.setChecked(True)
+            self.check_dark.blockSignals(False)
+            checked = True
         if self.main_window:
             self.main_window.apply_theme(checked)
 

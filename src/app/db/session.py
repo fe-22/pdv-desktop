@@ -4,10 +4,11 @@ from app.core.config import settings
 
 def _ensure_sqlite_dir():
     # Atualizado para usar settings.database_url (o nome correto no config.py)
-    if settings.database_url.lower().startswith("sqlite"):
+    db_url = settings.effective_database_url
+    if db_url.lower().startswith("sqlite"):
         # Pega o caminho do arquivo removendo o prefixo do driver
         # Ex: sqlite+aiosqlite:///C:/Users/.../storage.db -> C:/Users/.../storage.db
-        db_path = settings.database_url.split(":///")[-1]
+        db_path = db_url.split(":///")[-1]
         
         # Pega o diretório desse arquivo
         directory = os.path.dirname(db_path)
@@ -19,5 +20,5 @@ def _ensure_sqlite_dir():
 _ensure_sqlite_dir()
 
 # Atualizado para usar settings.database_url
-engine = create_async_engine(settings.database_url, echo=False, future=True)
+engine = create_async_engine(settings.effective_database_url, echo=False, future=True)
 SessionLocal = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)

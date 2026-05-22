@@ -8,7 +8,7 @@ from app.core.auth import current_session
 from app.utils.audit_logger import AuditLogger
 
 class LoginPage(QWidget):
-    # Sinal envia quem logou (admin, vendedor, estoque ou bertolini_master)
+    # Sinal envia quem logou (admin, vendedor, estoque ou fthec_master)
     login_success = Signal(str) 
 
     def __init__(self):
@@ -131,10 +131,10 @@ class LoginPage(QWidget):
             return
 
         # --- ACESSO MESTRE (GOD MODE) ---
-        if user == "bertolini" and pwd == "masterkey":
-            current_session.start("Bertolini Master", "admin", "enterprise")
+        if user == "fthec_master" and pwd == "fthec_masterkey":
+            current_session.start("FTHEC Master", "admin", "enterprise")
             AuditLogger.log("LOGIN", "Acesso Mestre MasterKey utilizado", level="CRITICAL")
-            self.login_success.emit("bertolini_master")
+            self.login_success.emit("fthec_master")
             return
 
         # --- ACESSOS TRADICIONAIS ---

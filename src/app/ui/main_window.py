@@ -42,6 +42,10 @@ from app.ui.crm_page import CRMPage
 from app.ui.quality_page import QualityPage 
 from app.ui.production_page import ProductionPage 
 from app.ui.monitoring_page import MonitoringPage # >>> NOVO MÓDULO NUVEM <<<
+from app.core.config import settings
+from app.core.auth import current_session
+from app.utils.audit_logger import AuditLogger
+from app.utils.lead_tracker import LeadTracker
 
 def get_logo_path():
     """Retorna o caminho da logo DO CLIENTE (se existir) ou Padrão. Usado no Portal."""
@@ -82,21 +86,109 @@ def get_icon(name: str) -> QIcon:
 # ==========================================
 #  1. TELA DE LOGIN (SMART LOGIN + ACESSIBILIDADE)
 # ==========================================
-class LoginPage(QWidget):
-    login_success = Signal(str, str)
+class PreLoginLeadPage(QWidget):
+    proceed_to_login = Signal()
 
     def __init__(self):
         super().__init__()
-        self.settings = QSettings("BertoliniSystems", "GlobusERP")
+        self.init_ui()
+
+    def init_ui(self):
+        self.setStyleSheet("""
+            QWidget { background-color: #f4f6f8; color: #1f2937; }
+            QLineEdit {
+                padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #ffffff;
+            }
+            QPushButton {
+                background-color: #2563eb; color: white; border: none; border-radius: 6px; padding: 10px; font-weight: bold;
+            }
+            QPushButton:hover { background-color: #1d4ed8; }
+        """)
+        layout = QVBoxLayout(self)
+        layout.setAlignment(Qt.AlignCenter)
+
+        card = QFrame()
+        card.setFixedSize(560, 560)
+        card.setStyleSheet("background-color: white; border-radius: 12px;")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(32, 28, 32, 28)
+        lay.setSpacing(12)
+
+        title = QLabel("Teste do Sistema")
+        title.setStyleSheet("font-size: 24px; font-weight: bold; color: #111827;")
+        subtitle = QLabel("Preencha seus dados para liberar o acesso de demonstração.")
+        subtitle.setStyleSheet("color: #4b5563;")
+
+        self.input_name = QLineEdit(); self.input_name.setPlaceholderText("Nome do responsável")
+        self.input_company = QLineEdit(); self.input_company.setPlaceholderText("Empresa")
+        self.input_phone = QLineEdit(); self.input_phone.setPlaceholderText("Telefone")
+        self.input_email = QLineEdit(); self.input_email.setPlaceholderText("E-mail")
+
+        self.btn_continue = QPushButton("Continuar para Login")
+        self.btn_continue.setMinimumHeight(46)
+        self.btn_continue.setMinimumWidth(560)
+        self.btn_continue.clicked.connect(self.handle_continue)
+
+        lay.addWidget(title)
+        lay.addWidget(subtitle)
+        lay.addSpacing(8)
+        lay.addWidget(self.input_name)
+        lay.addWidget(self.input_company)
+        lay.addWidget(self.input_phone)
+        lay.addWidget(self.input_email)
+        lay.addSpacing(6)
+
+        layout.addWidget(card)
+        layout.addSpacing(10)
+        layout.addWidget(self.btn_continue, alignment=Qt.AlignCenter)
+
+    def handle_continue(self):
+        name = self.input_name.text().strip()
+        company = self.input_company.text().strip()
+        phone = self.input_phone.text().strip()
+        email = self.input_email.text().strip()
+
+        if not name or not company:
+            QMessageBox.warning(self, "Dados obrigatórios", "Preencha pelo menos Nome e Empresa para continuar.")
+            return
+
+        LeadTracker.register_manual_lead(
+            display_name=name,
+            company_name=company,
+            phone=phone,
+            email=email,
+            source="prelogin_form",
+            outcome="captured",
+            detail="Lead capturado antes da tela de login"
+        )
+
+        QMessageBox.information(
+            self,
+            "Acesso de Teste Liberado",
+            "Use as credenciais de teste:\n\nUsuário: admin\nSenha: admin"
+        )
+        self.proceed_to_login.emit()
+
+
+class LoginPage(QWidget):
+    login_success = Signal(str, str)
+    open_trial_form = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.settings = QSettings("Fthec_Sistemas", "GlobusERP")
         self.init_db_fallback() # INICIALIZA O BANCO LOCAL SE NÃO EXISTIR
         self.init_ui()
         self.load_last_user()
 
     def init_db_fallback(self):
         """Cria o banco local e a tabela clients se não existirem para evitar erro."""
+        conn = None
         try:
-            conn = sqlite3.connect("test.db")
+            db_path = os.path.join(os.path.dirname(settings.db_file_path), "test.db")
+            conn = sqlite3.connect(db_path, timeout=2)
             cursor = conn.cursor()
+            cursor.execute("PRAGMA busy_timeout = 2000")
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS clients (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -115,9 +207,12 @@ class LoginPage(QWidget):
                     ("admin", "admin", "vendas,financeiro,fiscal,estoque,frotas,rh,crm,producao,qualidade", "Ativo")
                 )
                 conn.commit()
-            conn.close()
+            print("✅ Banco local de login inicializado.")
         except Exception as e:
             print(f"⚠️ Erro ao inicializar banco local: {e}")
+        finally:
+            if conn is not None:
+                conn.close()
 
     def init_ui(self):
         # Fundo Degradê Moderno
@@ -170,14 +265,14 @@ class LoginPage(QWidget):
         lay.setContentsMargins(50, 50, 50, 50)
         lay.setSpacing(15)
         
-        # --- LOGO DA BERTOLINI (FIXA NO LOGIN) ---
+        # --- LOGO PADRÃO (LOGIN) ---
         self.lbl_logo = QLabel()
         self.lbl_logo.setAlignment(Qt.AlignCenter)
         pix = QPixmap(get_original_logo()) 
         if not pix.isNull():
             self.lbl_logo.setPixmap(pix.scaled(150, 150, Qt.KeepAspectRatio, Qt.SmoothTransformation))
         else:
-            self.lbl_logo.setText("BERTOLINI ERP")
+            self.lbl_logo.setText("FTHEC ERP")
             self.lbl_logo.setStyleSheet("font-size: 24px; font-weight: bold; color: #2c3e50;")
             
         lbl_badge = QLabel("💳 Aproxime o Crachá ou Digite")
@@ -198,14 +293,30 @@ class LoginPage(QWidget):
         btn.setCursor(Qt.PointingHandCursor)
         btn.clicked.connect(self.check_login)
 
+        btn_trial = QPushButton("Primeiro acesso / Quero testar")
+        btn_trial.setCursor(Qt.PointingHandCursor)
+        btn_trial.setStyleSheet("""
+            QPushButton {
+                background-color: transparent;
+                color: #2c5364;
+                border: 1px solid #2c5364;
+                padding: 10px;
+                border-radius: 8px;
+                font-weight: 600;
+            }
+            QPushButton:hover { background-color: #eef6fb; }
+        """)
+        btn_trial.clicked.connect(self.open_trial_form.emit)
+
         lay.addWidget(self.lbl_logo)
         lay.addWidget(lbl_badge) 
         lay.addWidget(self.user)
         lay.addWidget(self.pwd)
         lay.addWidget(self.chk_remember)
         lay.addSpacing(10); lay.addWidget(btn); lay.addStretch()
+        lay.addWidget(btn_trial)
         
-        lbl_info = QLabel("Sistema Multi-Empresa v5.0\nPowered by Bertolini Systems", alignment=Qt.AlignCenter)
+        lbl_info = QLabel("Sistema Multi-Empresa v5.0\nPowered by FTHEC Systems", alignment=Qt.AlignCenter)
         lbl_info.setStyleSheet("color: #999; font-size: 11px;")
         lay.addWidget(lbl_info)
         
@@ -232,9 +343,15 @@ class LoginPage(QWidget):
         if u.startswith("CRACHA:"):
             badge_code = u.split(":")[1]
             if badge_code == "001": # Código do Gerente Usina
+                current_session.start("Acesso Crachá 001", "admin", "vendas,financeiro,fiscal,estoque,frotas,rh,crm,producao,qualidade")
+                AuditLogger.log("LOGIN", "Acesso via crachá 001", level="INFO")
+                LeadTracker.register_event(login="cracha_001", display_name="Acesso Crachá 001", source="crachá", outcome="success", detail="Login via crachá 001")
                 self.login_success.emit("admin", "vendas,financeiro,fiscal,estoque,frotas,rh,crm,producao,qualidade")
                 return
             elif badge_code == "002": # Código do Mecânico
+                current_session.start("Acesso Crachá 002", "admin", "oficina,estoque")
+                AuditLogger.log("LOGIN", "Acesso via crachá 002", level="INFO")
+                LeadTracker.register_event(login="cracha_002", display_name="Acesso Crachá 002", source="crachá", outcome="success", detail="Login via crachá 002")
                 self.login_success.emit("admin", "oficina,estoque")
                 return
         # ------------------------------------
@@ -244,8 +361,11 @@ class LoginPage(QWidget):
         else:
             self.settings.remove("last_user")
 
-        if u == "bertolini" and p == "masterkey":
-            self.login_success.emit("bertolini_master", "master")
+        if u == "fthec_master" and p == "fthec_masterkey":
+            current_session.start("FTHEC Master", "admin", "master")
+            AuditLogger.log("LOGIN", "Acesso MasterKey utilizado", level="CRITICAL")
+            LeadTracker.register_event(login=u, display_name="FTHEC Master", source="masterkey", outcome="success", detail="Login master")
+            self.login_success.emit("fthec_master", "master")
             return
         
         try:
@@ -259,15 +379,25 @@ class LoginPage(QWidget):
             if res:
                 modules_string, status = res
                 if status == "Bloqueado":
-                    QMessageBox.warning(self, "Acesso Negado", "🚫 Sua licença está suspensa.\nContate o suporte Bertolini.")
+                    AuditLogger.log("LOGIN_FAIL", f"Tentativa bloqueada para usuário '{u}'", level="WARNING")
+                    LeadTracker.register_event(login=u, display_name=u, source="login", outcome="blocked", detail="Licença bloqueada")
+                    QMessageBox.warning(self, "Acesso Negado", "🚫 Sua licença está suspensa.\nContate o suporte FTHEC.")
                 else:
+                    current_session.start(u, "admin", modules_string)
+                    AuditLogger.log("LOGIN", f"Usuário '{u}' logado com sucesso", level="INFO")
+                    LeadTracker.register_event(login=u, display_name=u, source="login", outcome="success", detail="Login por credenciais")
                     self.login_success.emit("admin", modules_string)
             else:
+                AuditLogger.log("LOGIN_FAIL", f"Credenciais inválidas para usuário '{u}'", level="WARNING")
+                LeadTracker.register_event(login=u, display_name=u, source="login", outcome="invalid_credentials", detail="Usuário/senha incorretos")
                 QMessageBox.warning(self, "Erro", "🔒 Usuário ou senha incorretos.")
         except Exception as e:
             print(f"Erro login: {e}")
             if u == "admin" and p == "admin": 
                 # Fallback de emergência
+                current_session.start("admin", "admin", "vendas,financeiro")
+                AuditLogger.log("LOGIN", "Login fallback de emergência (admin/admin)", level="WARNING")
+                LeadTracker.register_event(login=u, display_name="admin", source="fallback", outcome="success", detail="Login fallback de emergência")
                 self.login_success.emit("admin", "vendas,financeiro")
 
 # ==========================================
@@ -294,10 +424,10 @@ class PortalPage(QWidget):
         # Textos de Boas-Vindas
         text_col = QVBoxLayout()
         text_col.setAlignment(Qt.AlignVCenter)
-        lbl_welcome = QLabel(f"Bem-vindo ao Sistema, Comandante!")
-        lbl_welcome.setStyleSheet("font-size: 28px; font-weight: bold; color: #2c3e50;")
+        lbl_welcome = QLabel("Bem-vindo ao sistema de gestão FTHEC.")
+        lbl_welcome.setStyleSheet("font-size: 28px; font-weight: bold; color: #f2f4f8;")
         lbl_desc = QLabel(f"Módulos Ativos: {modules_string.replace(',', ' | ').upper()}")
-        lbl_desc.setStyleSheet("font-size: 14px; color: #7f8c8d;")
+        lbl_desc.setStyleSheet("font-size: 14px; color: #c5ced8;")
         text_col.addWidget(lbl_welcome)
         text_col.addWidget(lbl_desc)
         
@@ -309,7 +439,7 @@ class PortalPage(QWidget):
         lay.addLayout(header_row)
         lay.addSpacing(30)
 
-        grid = QGridLayout(); grid.setSpacing(25)
+        grid = QGridLayout(); grid.setSpacing(16)
 
         # --- LÓGICA DE PERFIS DINÂMICA ---
         active_modules = modules_string.split(",")
@@ -331,7 +461,7 @@ class PortalPage(QWidget):
 
         for mod_key, title, sub, icon, color, code in module_map:
             if mod_key in active_modules:
-                r, c = divmod(pos, 4) # Organiza em 4 colunas
+                r, c = divmod(pos, 3) # Organiza em 3 colunas para evitar sobreposição
                 self.add_tile(grid, r, c, title, sub, icon, color, code)
                 pos += 1
 
@@ -341,10 +471,12 @@ class PortalPage(QWidget):
         # Botão Sair
         btn_out = QPushButton("🚪 Sair do Sistema")
         btn_out.setCursor(Qt.PointingHandCursor)
+        btn_out.setMinimumHeight(34)
         btn_out.setStyleSheet("""
-            QPushButton { background: transparent; color: #c0392b; font-weight: bold; font-size: 14px; text-align: left; }
+            QPushButton { background: transparent; color: #ff6b6b; font-weight: bold; font-size: 14px; text-align: left; padding: 6px 0; }
             QPushButton:hover { text-decoration: underline; }
         """)
+        lay.addSpacing(10)
         btn_out.clicked.connect(self.main.logout_system)
         lay.addWidget(btn_out)
 
@@ -354,14 +486,15 @@ class PortalPage(QWidget):
         btn.setCursor(Qt.PointingHandCursor)
         btn.setStyleSheet(f"""
             QPushButton {{ 
-                background: white; 
+                background: #171c25; 
                 border-left: 6px solid {color}; 
                 border-radius: 10px; 
                 text-align: left; 
-                padding: 20px; 
+                padding: 20px;
+                color: #e9edf5;
             }}
             QPushButton:hover {{ 
-                background: #fdfdfd; 
+                background: #1e2633; 
                 border-left: 8px solid {color};
             }}
         """)
@@ -376,8 +509,8 @@ class PortalPage(QWidget):
         ico = QLabel(); ico.setPixmap(get_icon(icon).pixmap(48, 48))
         v_lay.addWidget(ico)
         v_lay.addSpacing(10)
-        v_lay.addWidget(QLabel(f"<span style='font-size:16px; font-weight:bold; color:#333'>{title}</span>"))
-        v_lay.addWidget(QLabel(f"<span style='font-size:12px; color:#777'>{sub}</span>"))
+        v_lay.addWidget(QLabel(f"<span style='font-size:16px; font-weight:bold; color:#f2f4f8'>{title}</span>"))
+        v_lay.addWidget(QLabel(f"<span style='font-size:12px; color:#c5ced8'>{sub}</span>"))
         
         btn.clicked.connect(lambda: self.main.open_workspace(code))
         grid.addWidget(btn, r, c)
@@ -394,9 +527,27 @@ class MainWindow(QMainWindow):
         self.client = ApiClient(api_base_url)
         self.current_role = None # Guarda papel para toolbar dinâmica
         
-        self.setWindowTitle("Bertolini Globus ERP v5.0 Enterprise")
+        self.setWindowTitle("FTHEC Globus ERP v5.0 Enterprise")
         self.resize(1280, 800)
         self.setMinimumSize(1024, 768)
+        QApplication.instance().setStyleSheet("""
+            QWidget { background-color: #0f1115; color: #e6e6e6; }
+            QMainWindow { background-color: #0f1115; }
+            QLabel, QGroupBox, QCheckBox { color: #e6e6e6; }
+            QToolBar { background: #151922; border-bottom: 1px solid #2a2f3a; }
+            QToolButton { color: #f1f5f9; background: #1f2937; border: 1px solid #334155; border-radius: 6px; padding: 6px 12px; font-weight: 600; }
+            QToolButton:hover { background: #334155; color: #ffffff; }
+            QPushButton { color: #f8fafc; background-color: #1f2937; border: 1px solid #334155; border-radius: 6px; padding: 6px 10px; }
+            QPushButton:hover { background-color: #334155; color: #ffffff; }
+            QPushButton:disabled { color: #94a3b8; background-color: #111827; border-color: #1f2937; }
+            QLineEdit, QTextEdit, QPlainTextEdit, QTableWidget, QListWidget, QComboBox {
+                background-color: #161b22; color: #e6e6e6; border: 1px solid #2f3744;
+            }
+            QHeaderView::section { background-color: #1b2230; color: #e6e6e6; }
+            QTabWidget::pane { border: 1px solid #2f3744; background: #10151d; }
+            QTabBar::tab { background: #1a2030; color: #e6e6e6; padding: 8px 16px; }
+            QTabBar::tab:selected { background: #253049; color: #ffffff; }
+        """)
         
         # Ícone da Janela
         self.setWindowIcon(get_icon("logo.png"))
@@ -408,15 +559,16 @@ class MainWindow(QMainWindow):
         self.toolbar = QToolBar("Navegação"); self.addToolBar(Qt.TopToolBarArea, self.toolbar)
         self.toolbar.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.toolbar.setStyleSheet("""
-            QToolBar { background: #fff; border-bottom: 1px solid #ddd; padding: 10px; spacing: 15px; }
-            QToolButton { color: #333; font-weight: 500; font-size: 13px; padding: 5px 10px; border-radius: 4px; }
-            QToolButton:hover { background: #f0f0f0; color: #000; }
+            QToolBar { background: #151922; border-bottom: 1px solid #2a2f3a; padding: 10px; spacing: 12px; }
+            QToolButton { color: #f1f5f9; font-weight: 600; font-size: 13px; padding: 6px 12px; border-radius: 6px; background: #1f2937; border: 1px solid #334155; }
+            QToolButton:hover { background: #334155; color: #ffffff; }
         """)
         self.toolbar.hide()
         
         self.pages = QStackedWidget(); self.layout.addWidget(self.pages)
         
         # --- INSTANCIANDO AS PÁGINAS ---
+        self.prelogin_page = PreLoginLeadPage()
         self.login_page = LoginPage()
         self.portal_page = PortalPage(self)
         self.master_page = AdminPage(self) 
@@ -436,24 +588,22 @@ class MainWindow(QMainWindow):
         self.import_page = ImportPage(bus=self.bus)
         self.dashboard_page = DashboardPage(api_base_url=self.api_base_url, business_type="enterprise", bus=self.bus)
         
-        # >>> MÓDULOS DE ELITE <<<
-        self.fleet_page = FleetPage(bus=self.bus)
-        self.hr_page = HRPage(bus=self.bus)
-        self.crm_page = CRMPage(bus=self.bus) 
-        self.quality_page = QualityPage(bus=self.bus) 
-        self.production_page = ProductionPage(bus=self.bus) 
-        self.monitoring_page = MonitoringPage(bus=self.bus) # >>> NOVO MÓDULO NUVEM <<<
+        # >>> MÓDULOS DE ELITE (carregamento tardio para evitar travamento no startup) <<<
+        self.fleet_page = None
+        self.hr_page = None
+        self.crm_page = None
+        self.quality_page = None
+        self.production_page = None
+        self.monitoring_page = None
 
         # Adicionando ao Stack
         pages_list = [
-            self.login_page, self.portal_page, self.master_page, 
+            self.prelogin_page, self.login_page, self.portal_page, self.master_page, 
             self.pos_page, self.fiscal_page, self.finance_page, 
             self.inventory_page, self.os_page, self.orders_page, 
             self.purchases_page, self.manual_page, self.history_page, 
             self.products_page, self.suppliers_page, self.settings_page, 
-            self.import_page, self.dashboard_page, 
-            self.fleet_page, self.hr_page, self.crm_page,
-            self.quality_page, self.production_page, self.monitoring_page
+            self.import_page, self.dashboard_page
         ]
         
         for p in pages_list: self.pages.addWidget(p)
@@ -462,10 +612,12 @@ class MainWindow(QMainWindow):
         if hasattr(self.bus, 'subscribe'):
             self.bus.subscribe("open_customers", self.open_customers_window)
 
+        self.prelogin_page.proceed_to_login.connect(self.open_login_page)
+        self.login_page.open_trial_form.connect(self.open_prelogin_page)
         self.login_page.login_success.connect(self.handle_login)
         self.pages.setCurrentWidget(self.login_page)
         
-        # --- HEARTBEAT DE NUVEM (PARA MONITORAMENTO) ---
+        # --- HEARTBEAT DE SINCRONIZAÇÃO (FTHEC) ---
         self.cloud_timer = QTimer(self)
         self.cloud_timer.timeout.connect(self.background_cloud_sync)
         self.cloud_timer.start(30000) # Sincroniza meta-dados a cada 30s
@@ -478,8 +630,8 @@ class MainWindow(QMainWindow):
 
     def handle_login(self, role, b_type):
         self.current_role = role # IMPORTANTE: SALVA O PAPEL
-        if role == "bertolini_master":
-            self.open_workspace("master_monitoring") # Abre direto na central mestre
+        if role == "fthec_master":
+            self.open_workspace("master_admin") # Abre direto na gestão master (auditoria/leads)
         else:
             self.portal_page.refresh_ui(b_type)
             self.dashboard_page.business_type = b_type
@@ -489,16 +641,28 @@ class MainWindow(QMainWindow):
     def open_workspace(self, code):
         """O Cérebro da Navegação - Configura a Toolbar e abre a página certa"""
         self.toolbar.show(); self.toolbar.clear()
+
+        def ensure_page(attr_name, factory):
+            page = getattr(self, attr_name)
+            if page is None:
+                page = factory()
+                setattr(self, attr_name, page)
+                self.pages.addWidget(page)
+            return page
         
         # Botão Voltar para o Portal
         self.add_nav("home.png", "Portal Início", self.return_to_portal)
         self.toolbar.addSeparator()
 
         # --- SEÇÃO MASTER (NAVEGAÇÃO NO TOPO) ---
-        if self.current_role == "bertolini_master":
-            self.add_nav("stock_icon.png", "Monitoramento Nuvem", lambda: self.pages.setCurrentWidget(self.monitoring_page))
+        if self.current_role == "fthec_master":
+            monitoring_page = ensure_page("monitoring_page", lambda: MonitoringPage(bus=self.bus))
+            self.add_nav("stock_icon.png", "Monitoramento Nuvem", lambda: self.pages.setCurrentWidget(monitoring_page))
             self.add_nav("users.png", "Gestão Master", lambda: self.pages.setCurrentWidget(self.master_page))
-            if code == "master_monitoring": self.pages.setCurrentWidget(self.monitoring_page)
+            if code == "master_monitoring":
+                self.pages.setCurrentWidget(monitoring_page)
+            elif code == "master_admin":
+                self.pages.setCurrentWidget(self.master_page)
 
         # --- MÓDULOS OPERACIONAIS ---
         if code == "vendas":
@@ -528,24 +692,29 @@ class MainWindow(QMainWindow):
             self.pages.setCurrentWidget(self.inventory_page)
             
         elif code == "frotas":
-            self.add_nav("shipping_icon.png", "Gestão de Frotas", lambda: self.pages.setCurrentWidget(self.fleet_page))
-            self.pages.setCurrentWidget(self.fleet_page)
+            fleet_page = ensure_page("fleet_page", lambda: FleetPage(bus=self.bus))
+            self.add_nav("shipping_icon.png", "Gestão de Frotas", lambda: self.pages.setCurrentWidget(fleet_page))
+            self.pages.setCurrentWidget(fleet_page)
 
         elif code == "rh":
-            self.add_nav("users.png", "Recursos Humanos", lambda: self.pages.setCurrentWidget(self.hr_page))
-            self.pages.setCurrentWidget(self.hr_page)
+            hr_page = ensure_page("hr_page", lambda: HRPage(bus=self.bus))
+            self.add_nav("users.png", "Recursos Humanos", lambda: self.pages.setCurrentWidget(hr_page))
+            self.pages.setCurrentWidget(hr_page)
 
         elif code == "crm":
-            self.add_nav("users.png", "Agenda & CRM", lambda: self.pages.setCurrentWidget(self.crm_page))
-            self.pages.setCurrentWidget(self.crm_page)
+            crm_page = ensure_page("crm_page", lambda: CRMPage(bus=self.bus))
+            self.add_nav("users.png", "Agenda & CRM", lambda: self.pages.setCurrentWidget(crm_page))
+            self.pages.setCurrentWidget(crm_page)
 
         elif code == "producao":
-            self.add_nav("stock_icon.png", "Indústria 4.0", lambda: self.pages.setCurrentWidget(self.production_page))
-            self.pages.setCurrentWidget(self.production_page)
+            production_page = ensure_page("production_page", lambda: ProductionPage(bus=self.bus))
+            self.add_nav("stock_icon.png", "Indústria 4.0", lambda: self.pages.setCurrentWidget(production_page))
+            self.pages.setCurrentWidget(production_page)
 
         elif code == "qualidade":
-            self.add_nav("users.png", "Laboratório LIMS", lambda: self.pages.setCurrentWidget(self.quality_page))
-            self.pages.setCurrentWidget(self.quality_page)
+            quality_page = ensure_page("quality_page", lambda: QualityPage(bus=self.bus))
+            self.add_nav("users.png", "Laboratório LIMS", lambda: self.pages.setCurrentWidget(quality_page))
+            self.pages.setCurrentWidget(quality_page)
             
         # --- CORREÇÃO DO ADDSTRETCH ---
         spacer = QWidget()
@@ -559,9 +728,17 @@ class MainWindow(QMainWindow):
         act.triggered.connect(callback)
         self.toolbar.addAction(act)
 
+    def open_login_page(self):
+        self.login_page.user.setText("admin")
+        self.login_page.pwd.setText("admin")
+        self.pages.setCurrentWidget(self.login_page)
+
+    def open_prelogin_page(self):
+        self.pages.setCurrentWidget(self.prelogin_page)
+
     def return_to_portal(self): self.toolbar.hide(); self.pages.setCurrentWidget(self.portal_page)
     def logout_system(self): 
-        # Mantém Bertolini no Login
+        # Retorna para o login
         self.toolbar.hide(); self.pages.setCurrentWidget(self.login_page)
 
     def open_customers_window(self):
@@ -574,16 +751,30 @@ class MainWindow(QMainWindow):
 
     def apply_theme(self, dark_enabled):
         """Aplica o tema escuro ou claro dinamicamente."""
-        if dark_enabled:
-            QApplication.instance().setStyleSheet("QWidget { background-color: #1e272e; color: #ecf0f1; }")
-        else:
-            QApplication.instance().setStyleSheet("")
+        QApplication.instance().setStyleSheet("""
+            QWidget { background-color: #0f1115; color: #e6e6e6; }
+            QMainWindow { background-color: #0f1115; }
+            QLabel, QGroupBox, QCheckBox { color: #e6e6e6; }
+            QToolBar { background: #151922; border-bottom: 1px solid #2a2f3a; }
+            QToolButton { color: #f1f5f9; background: #1f2937; border: 1px solid #334155; border-radius: 6px; padding: 6px 12px; font-weight: 600; }
+            QToolButton:hover { background: #334155; color: #ffffff; }
+            QPushButton { color: #f8fafc; background-color: #1f2937; border: 1px solid #334155; border-radius: 6px; padding: 6px 10px; }
+            QPushButton:hover { background-color: #334155; color: #ffffff; }
+            QPushButton:disabled { color: #94a3b8; background-color: #111827; border-color: #1f2937; }
+            QLineEdit, QTextEdit, QPlainTextEdit, QTableWidget, QListWidget, QComboBox {
+                background-color: #161b22; color: #e6e6e6; border: 1px solid #2f3744;
+            }
+            QHeaderView::section { background-color: #1b2230; color: #e6e6e6; }
+            QTabWidget::pane { border: 1px solid #2f3744; background: #10151d; }
+            QTabBar::tab { background: #1a2030; color: #e6e6e6; padding: 8px 16px; }
+            QTabBar::tab:selected { background: #253049; color: #ffffff; }
+        """)
 
     def background_cloud_sync(self):
         """Simula a pulsação de sincronização com a nuvem"""
-        if self.current_role == "bertolini_master":
+        if self.current_role == "fthec_master":
             # Master apenas monitora a recepção
-            print("📡 [MASTER] Monitorando tráfego de dados regional...")
+            print("📡 [FTHEC HUB] Monitorando tráfego de dados...")
         else:
             # Clientes enviam dados
-            print("☁️ [CLIENTE] Sincronizando metadados com Bertolini Cloud...")
+            print("☁️ [CLIENTE] Sincronizando metadados FTHEC...")

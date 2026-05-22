@@ -71,19 +71,33 @@ Projeto criado com objetivo de **estudo prático, portfólio e evolução para u
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+```
 
-2️⃣ Instalar dependências
+### 2️⃣ Instalar dependências
+
+```powershell
 pip install -U pip
 pip install -e .
+```
 
-3️⃣ Configurar ambiente
+### 3️⃣ Configurar ambiente
+
+```powershell
 copy .env.example .env
+```
 
-4️⃣ Rodar aplicação (UI + API)
+### 4️⃣ Rodar aplicação (UI + API)
+
+```powershell
+$env:PYTHONPATH="src"
 python -m app.main
+```
 
-🛠️ Banco de dados & Migrations
+### 🛠️ Banco de dados & Migrations
+
+```powershell
 alembic upgrade head
+```
 
 
 
@@ -184,21 +198,32 @@ Structure ready for product linkage
 ⚙️ How to Run (Windows)
 
 1️⃣ Create virtual environment
+```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+```
 
 2️⃣ Install dependencies
+```powershell
 pip install -U pip
 pip install -e .
+```
 
 3️⃣ Environment configuration
+```powershell
 copy .env.example .env
+```
 
 4️⃣ Run application (UI + API)
+```powershell
+$env:PYTHONPATH="src"
 python -m app.main
+```
 
 🛠️ Database & Migrations
+```powershell
 alembic upgrade head
+```
 
 
 🗺️ Roadmap
