@@ -1,7 +1,7 @@
 {
   "version": "0.1.0",
   "download_url": "https://example.com/FTHEC_ERP_Setup_0.1.0.exe",
-  "sha256": "",
+  "sha256": "b5564cca597bc81d1d8d07b6e12735167719a40c757ee4dfa758b5d79d9a21fb",
   "notes": "Primeiro pacote de distribuicao local do FTHEC ERP.",
   "mandatory": false
 }

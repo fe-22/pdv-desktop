@@ -15,6 +15,12 @@
 .\scripts\build_windows.ps1 -Installer
 ```
 
+Se o executavel ja estiver atualizado e voce quiser apenas recriar o instalador:
+
+```powershell
+.\scripts\build_windows.ps1 -Installer -SkipBuild
+```
+
 4. Publique o instalador em GitHub Releases, Cloudflare R2/S3, site proprio ou uma pagina hospedada no Render.
 5. Atualize `release/version.json` com a nova `version`, `download_url` e `sha256`.
 6. Hospede o `version.json` em uma URL publica e configure `UPDATE_MANIFEST_URL` no ambiente ou no `.env` do pacote interno.
