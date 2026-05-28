@@ -18,7 +18,7 @@ class FiscalEngine:
         # Emitente (Você)
         emit = ET.SubElement(infNFe, "emit")
         ET.SubElement(emit, "CNPJ").text = "CNPJ_DA_SUA_LOJA"
-        ET.SubElement(emit, "xNome").text = "BERTOLINI ERP SISTEMAS"
+        ET.SubElement(emit, "xNome").text = "FTHEC ERP SISTEMAS"
         
         # Destinatário
         dest = ET.SubElement(infNFe, "dest")

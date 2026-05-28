@@ -9,12 +9,20 @@ class UserSession:
             cls._instance.user_name = "Visitante"
             cls._instance.role = "vendedor" # vendedor, gerente, admin
             cls._instance.business_type = "workshop"
+            cls._instance.company_name = ""
+            cls._instance.company_cnpj = ""
+            cls._instance.company_address = ""
+            cls._instance.company_phone = ""
         return cls._instance
 
-    def start(self, name, role, b_type):
+    def start(self, name, role, b_type, company_name="", company_cnpj="", company_address="", company_phone=""):
         self.user_name = name
         self.role = role
         self.business_type = b_type
+        self.company_name = company_name or ""
+        self.company_cnpj = company_cnpj or ""
+        self.company_address = company_address or ""
+        self.company_phone = company_phone or ""
 
     def has_permission(self, level_required):
         # Hierarquia: admin > gerente > vendedor

@@ -4,7 +4,7 @@ import os
 
 class FinanceEngine:
     """
-    Motor Financeiro do Bertolini ERP.
+    Motor Financeiro do FTHEC ERP.
     Responsável por cálculos de totais, troco e validações de pagamento.
     """
     @staticmethod
@@ -38,10 +38,10 @@ class FiscalEngine:
         ET.SubElement(ide, "natOp").text = "VENDA"
         ET.SubElement(ide, "dhEmi").text = datetime.now().isoformat()
         
-        # Emitente (Bertolini ERP)
+        # Emitente (FTHEC ERP)
         emit = ET.SubElement(infNFe, "emit")
         ET.SubElement(emit, "CNPJ").text = "CNPJ_DA_LOJA"
-        ET.SubElement(emit, "xNome").text = "BERTOLINI ERP SISTEMAS"
+        ET.SubElement(emit, "xNome").text = "FTHEC ERP SISTEMAS"
         
         # Destinatário
         dest = ET.SubElement(infNFe, "dest")

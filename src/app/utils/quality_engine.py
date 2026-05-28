@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from app.core.config import settings
 
 class QualityEngine:
     @staticmethod
@@ -30,7 +31,7 @@ class QualityEngine:
     def is_lote_aprovado(lote_num):
         """Verifica no banco se o lote está liberado para venda."""
         try:
-            conn = sqlite3.connect("test.db")
+            conn = sqlite3.connect(settings.db_file_path)
             cursor = conn.cursor()
             # Busca o último laudo desse lote
             cursor.execute("""

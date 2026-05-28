@@ -1,13 +1,15 @@
 import os
+import re
 from datetime import datetime
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from reportlab.lib import colors
+from reportlab.lib.utils import ImageReader
 
 class PDFGenerator:
     
     @staticmethod
-    def _draw_header(c, title, empresa_nome="BERTOLINI ERP SYSTEM"):
+    def _draw_header(c, title, empresa_nome="FTHEC ERP SYSTEM"):
         """Função auxiliar para desenhar cabeçalho padrão em todos os documentos"""
         width, height = A4
         # Fundo do cabeçalho
@@ -170,7 +172,7 @@ class PDFGenerator:
         c.setFillColor(colors.black)
         c.setFont("Helvetica-Oblique", 8)
         c.drawString(50, y-10, "Responsável Técnico - CRQ IV Região")
-        c.drawString(50, y-20, "Documento assinado digitalmente pelo sistema Bertolini ERP")
+        c.drawString(50, y-20, "Documento assinado digitalmente pelo sistema FTHEC ERP")
         
         c.save()
         return os.path.abspath(filename)
@@ -189,7 +191,7 @@ class PDFGenerator:
         c = canvas.Canvas(filename, pagesize=A4)
         
         # Dados padrão
-        emp = dados_empresa or {"razao_social": "BERTOLINI ERP", "cnpj": "00.000.000/0001-00"}
+        emp = dados_empresa or {"razao_social": "FTHEC ERP", "cnpj": "00.000.000/0001-00"}
         cli = dados_cliente or {"nome": "Consumidor Final"}
         lista_itens = itens or []
 
@@ -218,6 +220,8 @@ class PDFGenerator:
             nome = item.get('name', item.get('nome', 'Item'))
             qtd = item.get('qty', item.get('qtd', 1))
             preco = item.get('price', item.get('preco', 0))
+            descricao = (item.get('descricao') or "").strip()
+            foto = (item.get('foto') or item.get('photo_path') or "").strip()
             sub = qtd * preco
             total_geral += sub
             
@@ -226,6 +230,22 @@ class PDFGenerator:
             c.drawString(380, y, f"{preco:.2f}")
             c.drawString(480, y, f"{sub:.2f}")
             y -= 20
+
+            if descricao:
+                c.setFont("Helvetica-Oblique", 9)
+                c.setFillColor(colors.darkgray)
+                c.drawString(60, y, f"Serviço/Descrição: {descricao[:85]}")
+                c.setFillColor(colors.black)
+                c.setFont("Helvetica", 10)
+                y -= 15
+
+            if foto and os.path.exists(foto):
+                try:
+                    img = ImageReader(foto)
+                    c.drawImage(img, 60, y - 70, width=70, height=70, preserveAspectRatio=True, mask='auto')
+                    y -= 80
+                except Exception:
+                    pass
             
             if y < 100: c.showPage(); y = 800
             
@@ -243,4 +263,71 @@ class PDFGenerator:
 # Esta função solta permite que os arquivos antigos chamem 'gerar_pdf_os' 
 # sem saber que agora ela usa o motor novo.
 def gerar_pdf_os(dados_empresa=None, dados_cliente=None, itens=None):
+    def _parse_brl_to_float(value):
+        try:
+            s = str(value or "").strip()
+            s = s.replace("R$", "").replace(" ", "").replace(".", "").replace(",", ".")
+            return float(s) if s else 0.0
+        except Exception:
+            return 0.0
+
+    def _extract_valor_from_descricao(descricao: str, labels: list[str]) -> float | None:
+        if not descricao:
+            return None
+        texto = str(descricao)
+        for label in labels:
+            # Aceita formatos como:
+            # "Serviço: 120,00" | "Servico R$ 120,00" | "Peças-80,50"
+            pattern = rf"{label}\s*[:\-]?\s*(?:R\$\s*)?(\d{{1,3}}(?:\.\d{{3}})*,\d{{2}}|\d+(?:,\d{{2}})?)"
+            m = re.search(pattern, texto, flags=re.IGNORECASE)
+            if m:
+                return _parse_brl_to_float(m.group(1))
+        return None
+
+    # Compatibilidade com chamadas antigas que enviam um dicionário único da OS
+    # Ex.: gerar_pdf_os({"numero": "...", "cliente": "...", "equipamento": "...", ...})
+        if isinstance(dados_empresa, dict) and dados_cliente is None and itens is None:
+            dados_os = dados_empresa
+            preco_item = _parse_brl_to_float(dados_os.get("total", 0))
+            descricao = (dados_os.get("descricao") or "").strip()
+            vehicle_info = (dados_os.get("vehicle_info") or "").strip()
+            phone_info = (dados_os.get("phone_info") or "").strip()
+            detalhe_extra = descricao
+            if vehicle_info:
+                detalhe_extra = f"{detalhe_extra}\nVeículo: {vehicle_info}" if detalhe_extra else f"Veículo: {vehicle_info}"
+            if phone_info:
+                detalhe_extra = f"{detalhe_extra}\nCelular: {phone_info}" if detalhe_extra else f"Celular: {phone_info}"
+            valor_servico = _extract_valor_from_descricao(descricao, ["serviço", "servico", "mão de obra", "mao de obra"])
+            valor_pecas = _extract_valor_from_descricao(descricao, ["peças", "pecas", "peça", "peca"])
+
+        itens_os = []
+        if valor_servico is not None:
+                itens_os.append({
+                    "nome": "Serviço",
+                    "qtd": 1,
+                    "preco": valor_servico,
+                    "descricao": detalhe_extra,
+                    "foto": dados_os.get("photo_path", ""),
+                })
+        if valor_pecas is not None:
+            itens_os.append({
+                "nome": "Peças",
+                "qtd": 1,
+                "preco": valor_pecas,
+                "descricao": "",
+                "foto": "",
+            })
+        if not itens_os:
+                itens_os = [{
+                    "nome": dados_os.get("equipamento", "Item/Serviço"),
+                    "qtd": 1,
+                    "preco": preco_item,
+                    "descricao": detalhe_extra,
+                    "foto": dados_os.get("photo_path", ""),
+                }]
+
+        empresa = {"razao_social": "FTHEC ERP", "cnpj": "00.000.000/0001-00"}
+        cliente = {"nome": dados_os.get("cliente", "Consumidor Final")}
+        return PDFGenerator.gerar_orcamento_b2b(empresa, cliente, itens_os)
+
     return PDFGenerator.gerar_orcamento_b2b(dados_empresa, dados_cliente, itens)

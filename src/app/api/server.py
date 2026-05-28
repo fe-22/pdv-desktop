@@ -1,6 +1,7 @@
 from fastapi import FastAPI, APIRouter, Request
 from fastapi.middleware.cors import CORSMiddleware
 from app.db.base import Base, engine
+from app.core.config import settings
 import sqlite3
 from datetime import datetime
 
@@ -15,7 +16,7 @@ def create_dummy_router(name):
     return router
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Bertolini ERP API", version="3.0.0")
+    app = FastAPI(title="FTHEC ERP API", version="3.0.0")
 
     app.add_middleware(
         CORSMiddleware,
@@ -42,22 +43,36 @@ def create_app() -> FastAPI:
             unit_id = data.get("unit_id")
             total_sales = data.get("total_sales", 0.0)
             
-            conn = sqlite3.connect("test.db")
+            conn = sqlite3.connect(settings.db_file_path)
             cursor = conn.cursor()
             
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS sales (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    total_value REAL,
+                    total REAL DEFAULT 0,
+                    total_value REAL DEFAULT 0,
                     payment_method TEXT,
+                    created_at TEXT,
                     timestamp TEXT
                 )
             """)
+            cursor.execute("PRAGMA table_info(sales)")
+            sales_cols = {row[1] for row in cursor.fetchall()}
+            for col, definition in {
+                "total": "REAL DEFAULT 0",
+                "total_value": "REAL DEFAULT 0",
+                "payment_method": "TEXT",
+                "created_at": "TEXT",
+                "timestamp": "TEXT",
+            }.items():
+                if col not in sales_cols:
+                    cursor.execute(f"ALTER TABLE sales ADD COLUMN {col} {definition}")
             
+            now_iso = datetime.now().isoformat()
             cursor.execute("""
-                INSERT INTO sales (total_value, payment_method, timestamp)
-                VALUES (?, ?, ?)
-            """, (total_sales, f"FTHEC_SYNC_FROM_{unit_id}", datetime.now().isoformat()))
+                INSERT INTO sales (total, total_value, payment_method, created_at, timestamp)
+                VALUES (?, ?, ?, ?, ?)
+            """, (total_sales, total_sales, f"FTHEC_SYNC_FROM_{unit_id}", now_iso, now_iso))
             
             conn.commit()
             conn.close()
@@ -73,7 +88,7 @@ def create_app() -> FastAPI:
     # 1. Produtos
     try:
         from app.api.routers.products import router as products_router
-        app.include_router(products_router, prefix="/products", tags=["products"])
+        app.include_router(products_router)
     except Exception as e:
         print(f"❌ Erro Produtos: {e}")
         app.include_router(create_dummy_router("products"), prefix="/products")
@@ -81,7 +96,7 @@ def create_app() -> FastAPI:
     # 2. Vendas
     try:
         from app.api.routers.sales import router as sales_router
-        app.include_router(sales_router, prefix="/sales", tags=["sales"])
+        app.include_router(sales_router)
     except Exception as e:
         print(f"❌ Erro Vendas: {e}")
         app.include_router(create_dummy_router("sales"), prefix="/sales")
@@ -89,7 +104,7 @@ def create_app() -> FastAPI:
     # 3. Fornecedores
     try:
         from app.api.routers.suppliers import router as suppliers_router
-        app.include_router(suppliers_router, prefix="/suppliers", tags=["suppliers"])
+        app.include_router(suppliers_router)
     except Exception as e:
         print(f"❌ Erro Fornecedores: {e}")
         app.include_router(create_dummy_router("suppliers"), prefix="/suppliers")
@@ -99,7 +114,7 @@ def create_app() -> FastAPI:
         from app.api.routers import reports
         r = getattr(reports, "router", getattr(reports, "reports_router", None))
         if r:
-            app.include_router(r, prefix="/reports", tags=["reports"])
+            app.include_router(r)
             print("✅ Rota de Relatórios (Dashboard) carregada!")
         else:
             raise ImportError("Não foi encontrado o objeto 'router' dentro de reports.py")

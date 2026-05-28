@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Integer, DateTime, ForeignKey, String, func
+from sqlalchemy import Integer, DateTime, ForeignKey, String, Float, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
@@ -18,6 +18,7 @@ class Sale(Base):
         nullable=False,
         server_default=func.datetime("now"),
     )
+    total: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default="0")
 
     # "cash" | "pix" | "card"
     payment_method: Mapped[str] = mapped_column(
@@ -25,6 +26,7 @@ class Sale(Base):
         nullable=False,
         server_default="cash",
     )
+    owner_login: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
 
     items: Mapped[list["SaleItem"]] = relationship(
         back_populates="sale",
@@ -41,6 +43,9 @@ class SaleItem(Base):
 
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), nullable=False)
     qty: Mapped[int] = mapped_column(Integer, nullable=False)
+    unit_price: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default="0")
+    size: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    color: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
     sale: Mapped["Sale"] = relationship(back_populates="items")
 

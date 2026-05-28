@@ -5,14 +5,15 @@ import requests
 import sqlite3
 from datetime import datetime
 from PySide6.QtCore import QThread, Signal
+from app.core.config import settings
 from app.core.security_vault import SecurityVault 
 
 class CloudSyncEngine(QThread):
     sync_finished = Signal(bool, str)
 
-    def __init__(self, db_path="test.db", unit_id="001", sync_url="http://127.0.0.1:8765/api/fthec/sync"):
+    def __init__(self, db_path=None, unit_id="001", sync_url="http://127.0.0.1:8765/api/fthec/sync"):
         super().__init__()
-        self.db_path = db_path
+        self.db_path = db_path or settings.db_file_path
         self.unit_id = unit_id
         self.sync_url = sync_url
         self.master_key = b'kMh_vT8Y1P9I6Q9G1Y8_m8_T9K_v5L_v7X_9R_9I_20='
@@ -56,8 +57,14 @@ class CloudSyncEngine(QThread):
         try:
             conn = sqlite3.connect(self.db_path)
             cursor = conn.cursor()
-            cursor.execute("SELECT SUM(total_value) FROM sales")
-            total = cursor.fetchone()[0] or 0.0
+            cursor.execute("PRAGMA table_info(sales)")
+            sales_cols = {row[1] for row in cursor.fetchall()}
+            if "total" in sales_cols or "total_value" in sales_cols:
+                total_column = "total" if "total" in sales_cols else "total_value"
+                cursor.execute(f"SELECT SUM(COALESCE({total_column}, 0)) FROM sales")
+                total = cursor.fetchone()[0] or 0.0
+            else:
+                total = 0.0
             
             payload = {
                 "unit_id": self.unit_id, 

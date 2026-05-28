@@ -5,7 +5,7 @@ from sqlalchemy.orm import sessionmaker
 
 # --- CONFIGURAÇÃO DA NUVEM (CORRETA - AWS-1) ---
 # Link Pooler IPv4 com sua senha já inserida
-SQLALCHEMY_DATABASE_URL = "postgresql://postgres.plubbnocnafpfpkyqshr:Bertolini1203*@aws-1-sa-east-1.pooler.supabase.com:6543/postgres"
+SQLALCHEMY_DATABASE_URL = "postgresql://postgres.plubbnocnafpfpkyqshr:FTHEC1203*@aws-1-sa-east-1.pooler.supabase.com:6543/postgres"
 
 if "sqlite" in SQLALCHEMY_DATABASE_URL:
     engine = create_engine(
