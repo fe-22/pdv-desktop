@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap, QIcon
+from app.core.config import settings
 from app.utils.cloud_sync import CloudSyncEngine # Motor de Sincronização mantido
 
 class SettingsPage(QWidget):
@@ -18,7 +19,7 @@ class SettingsPage(QWidget):
         self.bus = bus
         self.expiry_date = expiry_date
         self.main_window = main_window
-        self.settings_file = Path("settings.json")
+        self.settings_file = Path(settings.settings_file_path)
         
         self.init_ui()
         self.load_settings()
@@ -173,9 +174,12 @@ class SettingsPage(QWidget):
     def get_assets_path(self):
         return Path(__file__).resolve().parent / "assets"
 
+    def get_custom_logo_path(self):
+        return Path(settings.custom_assets_dir) / "custom_logo.png"
+
     def load_current_logo_preview(self):
         assets = self.get_assets_path()
-        custom_path = assets / "custom_logo.png"
+        custom_path = self.get_custom_logo_path()
         default_path = assets / "logo.png"
         path_to_show = str(custom_path) if custom_path.exists() else str(default_path)
         
@@ -189,9 +193,8 @@ class SettingsPage(QWidget):
         file_path, _ = QFileDialog.getOpenFileName(self, "Selecionar Logomarca", "", "Imagens (*.png *.jpg *.jpeg)")
         if file_path:
             try:
-                assets = self.get_assets_path()
-                assets.mkdir(parents=True, exist_ok=True)
-                dest_path = assets / "custom_logo.png"
+                dest_path = self.get_custom_logo_path()
+                dest_path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(file_path, dest_path)
                 self.load_current_logo_preview()
                 QMessageBox.information(self, "Sucesso", "Logomarca atualizada! As mudanças serão aplicadas na próxima inicialização.")
@@ -200,8 +203,7 @@ class SettingsPage(QWidget):
 
     def reset_logo(self):
         try:
-            assets = self.get_assets_path()
-            custom_path = assets / "custom_logo.png"
+            custom_path = self.get_custom_logo_path()
             if custom_path.exists():
                 os.remove(custom_path)
             self.load_current_logo_preview()
@@ -247,6 +249,7 @@ class SettingsPage(QWidget):
             "dark_mode": self.check_dark.isChecked()
         }
         try:
+            self.settings_file.parent.mkdir(parents=True, exist_ok=True)
             with open(self.settings_file, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=4)
             QMessageBox.information(self, "Salvo", "Todas as configurações foram registradas.")

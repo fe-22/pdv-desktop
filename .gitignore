@@ -21,6 +21,14 @@ Thumbs.db
 
 # Logs
 *.log
+logs/
+
+# Local runtime data
+settings.json
+backups/
+cloud_backups/
+documentos/
+*.vault
 
 # Local DB
 *.db
@@ -44,11 +52,21 @@ venv/
 .env.*
 
 # DB / logs
+settings.json
 *.db
 *.sqlite
 *.sqlite3
 logs/
 *.log
+backups/
+cloud_backups/
+documentos/
+*.vault
+
+# Installer output
+installer/Output/
+release/*.exe
+release/*.msi
 
 # OS / IDE
 .DS_Store

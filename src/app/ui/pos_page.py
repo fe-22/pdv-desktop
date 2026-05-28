@@ -1012,7 +1012,7 @@ class PosPage(QWidget):
         if confirm.clickedButton() != btn_confirm:
             return
         try:
-            out_dir = Path("backups") / "cupons"
+            out_dir = Path(settings.backup_dir) / "cupons"
             out_dir.mkdir(parents=True, exist_ok=True)
             file_path = out_dir / f"cupom_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt"
             file_path.write_text(self._last_coupon_text, encoding="utf-8")

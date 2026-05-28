@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 from app.core.auth import current_session
+from app.core.config import settings
 
 def gerar_recibo_texto(venda_id, itens, total, payment_method=None, installments=None, installment_value=None, interest_rate=None, customer_name=None, sale_datetime=None):
     """Gera uma string formatada para impressão térmica de 80mm"""
@@ -13,7 +14,7 @@ def gerar_recibo_texto(venda_id, itens, total, payment_method=None, installments
 
     # Fallback legado: settings.json quando não houver sessão definida
     if not cnpj and not address and not phone and empresa == "FTHEC ERP":
-        settings_path = Path("settings.json")
+        settings_path = Path(settings.settings_file_path)
         if settings_path.exists():
             try:
                 with open(settings_path, "r", encoding="utf-8") as f:

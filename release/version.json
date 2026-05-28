@@ -1,0 +1,7 @@
+{
+  "version": "0.1.0",
+  "download_url": "https://example.com/FTHEC_ERP_Setup_0.1.0.exe",
+  "sha256": "",
+  "notes": "Primeiro pacote de distribuicao local do FTHEC ERP.",
+  "mandatory": false
+}

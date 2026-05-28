@@ -43,43 +43,52 @@ from app.ui.crm_page import CRMPage
 from app.ui.quality_page import QualityPage 
 from app.ui.production_page import ProductionPage 
 from app.ui.monitoring_page import MonitoringPage # >>> NOVO MÓDULO NUVEM <<<
-from app.core.config import settings
+from app.core.config import settings, PROJECT_ROOT
 from app.core.auth import current_session
 from app.utils.audit_logger import AuditLogger
 from app.utils.lead_tracker import LeadTracker
 
+def _asset_candidates(*relative_parts: str) -> list[Path]:
+    candidates = []
+    if getattr(sys, "frozen", False):
+        bundle_dir = Path(sys._MEIPASS)
+        candidates.extend([
+            bundle_dir / "app" / "ui" / "assets" / Path(*relative_parts),
+            bundle_dir / "assets" / Path(*relative_parts),
+        ])
+
+    ui_assets = Path(__file__).resolve().parent / "assets"
+    candidates.extend([
+        ui_assets / Path(*relative_parts),
+        Path(PROJECT_ROOT) / "assets" / Path(*relative_parts),
+    ])
+    return candidates
+
+
+def _first_existing_asset(*relative_parts: str) -> Path:
+    for candidate in _asset_candidates(*relative_parts):
+        if candidate.exists():
+            return candidate
+    return _asset_candidates(*relative_parts)[0]
+
+
 def get_logo_path():
-    """Retorna o caminho da logo DO CLIENTE (se existir) ou Padrão. Usado no Portal."""
-    # Tenta subir um nível para achar a pasta assets na raiz do src ou app
-    base = Path(__file__).resolve().parent.parent / "assets"
-    if not base.exists():
-        base = Path(__file__).resolve().parent / "assets"
-        
-    custom = base / "custom_logo.png"
-    default = base / "logo.png"
-    
-    # Debug para ajudar a encontrar a logo
-    print(f"🔍 Procurando logo em: {base}")
-    
-    return str(custom) if custom.exists() else str(default)
+    """Retorna o caminho da logo do cliente, se existir, ou da logo padrao."""
+    custom = Path(settings.custom_assets_dir) / "custom_logo.png"
+    if custom.exists():
+        return str(custom)
+    return str(_first_existing_asset("logo.png"))
 
 def get_original_logo():
-    """Retorna SEMPRE a logo da FTHEC (Padrão). Usado no Login."""
-    base = Path(__file__).resolve().parent.parent / "assets"
-    if not base.exists():
-        base = Path(__file__).resolve().parent / "assets"
-    return str(base / "logo.png")
+    """Retorna sempre a logo padrao da FTHEC. Usado no Login."""
+    return str(_first_existing_asset("logo.png"))
 
 def get_icon(name: str) -> QIcon:
     """Busca ícones. O ícone da janela usa a logo do cliente para personalização na barra de tarefas."""
     if name == "logo.png":
         return QIcon(get_logo_path())
     
-    base_path = Path(__file__).resolve().parent.parent / "assets" / "icon"
-    if not base_path.exists():
-        base_path = Path(__file__).resolve().parent / "assets" / "icon"
-        
-    file_path = base_path / name
+    file_path = _first_existing_asset("icon", name)
     if file_path.exists():
         return QIcon(str(file_path))
     return QIcon()
@@ -354,7 +363,7 @@ class LoginPage(QWidget):
 
     @staticmethod
     def _get_system_admin_password() -> str:
-        settings_file = Path("settings.json")
+        settings_file = Path(settings.settings_file_path)
         if settings_file.exists():
             try:
                 with open(settings_file, "r", encoding="utf-8") as f:

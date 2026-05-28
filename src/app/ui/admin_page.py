@@ -473,7 +473,11 @@ class AdminPage(QWidget):
                 rows = cursor.fetchall()
             except sqlite3.OperationalError:
                 conn.close()
-                QMessageBox.critical(self, "Aviso de Sistema", "Banco de dados desatualizado. Exclua 'storage.db' e reinicie.")
+                QMessageBox.critical(
+                    self,
+                    "Aviso de Sistema",
+                    f"Banco de dados desatualizado em:\n{settings.db_file_path}\n\nReinicie o sistema para executar a migracao.",
+                )
                 return
 
             conn.close()

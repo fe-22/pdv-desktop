@@ -8,7 +8,6 @@ from app.core.config import settings
 from app.core.security_vault import SecurityVault
 
 class BackupEngine:
-    BACKUP_DIR = "backups"
     BACKUP_PREFIX = "backup_fthec"
     ENV_BACKUP_KEY = "BACKUP_FERNET_KEY"
     ENV_KEEP_LAST = "BACKUP_KEEP_LAST"
@@ -47,7 +46,7 @@ class BackupEngine:
     def realizar_backup():
         """Cria backup criptografado do banco principal e aplica retenção."""
         db_path = Path(settings.db_file_path)
-        backup_dir = Path(BackupEngine.BACKUP_DIR)
+        backup_dir = Path(settings.backup_dir)
         fernet_key = os.getenv(BackupEngine.ENV_BACKUP_KEY, "").strip()
         
         if not db_path.exists():

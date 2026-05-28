@@ -7,6 +7,19 @@ import uvicorn
 from datetime import datetime
 from pathlib import Path
 
+
+def _configure_stdio():
+    for stream_name in ("stdout", "stderr"):
+        stream = getattr(sys, stream_name, None)
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
+_configure_stdio()
+
 # --- 1. CONFIGURAÇÃO DE CAMINHOS ---
 if getattr(sys, 'frozen', False):
     BASE_DIR = sys._MEIPASS
@@ -17,12 +30,14 @@ if BASE_DIR not in sys.path:
     sys.path.append(BASE_DIR)
 
 # --- 2. IMPORTAÇÕES ---
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 from PySide6.QtGui import QIcon
 
 try:
     from app.ui.main_window import MainWindow
-    from app.core.config import settings
+    from app.core.config import settings, ensure_app_data_layout
+    from app.core.updater import notify_if_update_available
     try:
         from app.db.migrations import MigrationEngine
     except ImportError:
@@ -33,6 +48,8 @@ except ImportError as e:
     print(f"Detalhe do erro: {e}")
     print(f"Caminho base tentado: {BASE_DIR}")
     sys.exit(1)
+
+ensure_app_data_layout()
 
 API_PORT = settings.api_port
 API_HOST = settings.api_host
@@ -61,16 +78,32 @@ def start_server():
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("FTHEC ERP")
+    app.setApplicationVersion(settings.app_version)
 
     try:
+        candidates = []
         if getattr(sys, 'frozen', False):
-            icon_path = Path(sys._MEIPASS) / "app" / "ui" / "assets" / "icon" / "logo.png"
-        else:
-            icon_path = Path(__file__).resolve().parent / "ui" / "assets" / "icon" / "logo.png"
-            
-        if icon_path.exists():
+            bundle_dir = Path(sys._MEIPASS)
+            candidates.extend([
+                bundle_dir / "app" / "ui" / "assets" / "icon" / "logo.png",
+                bundle_dir / "app" / "ui" / "assets" / "logo.png",
+                bundle_dir / "assets" / "icon" / "logo.png",
+                bundle_dir / "assets" / "logo.png",
+            ])
+
+        source_dir = Path(__file__).resolve().parent
+        candidates.extend([
+            source_dir / "ui" / "assets" / "icon" / "logo.png",
+            source_dir / "ui" / "assets" / "logo.png",
+            source_dir.parent / "assets" / "icon" / "logo.png",
+            source_dir.parent / "assets" / "logo.png",
+        ])
+
+        icon_path = next((path for path in candidates if path.exists()), None)
+        if icon_path:
             app.setWindowIcon(QIcon(str(icon_path)))
-    except: pass
+    except Exception:
+        pass
 
     run_database_migrations()
 
@@ -83,6 +116,7 @@ def main():
     try:
         window = MainWindow(api_base_url=API_URL)
         window.show()
+        QTimer.singleShot(2500, lambda: notify_if_update_available(window))
         
         # --- EXECUÇÃO DO APP ---
         exit_code = app.exec()

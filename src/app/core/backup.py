@@ -1,12 +1,13 @@
 import shutil
-import os
 from datetime import datetime
 from pathlib import Path
 
+from app.core.config import settings
+
 def realizar_backup_diario():
     # 1. Localização do banco e da pasta de backup
-    db_path = Path("app.db")
-    backup_dir = Path("backups")
+    db_path = Path(settings.db_file_path)
+    backup_dir = Path(settings.backup_dir)
     
     if not db_path.exists():
         return # Se o banco não existe, não faz nada

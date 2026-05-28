@@ -4,6 +4,7 @@ import shutil
 import requests
 import sqlite3
 from datetime import datetime
+from pathlib import Path
 from PySide6.QtCore import QThread, Signal
 from app.core.config import settings
 from app.core.security_vault import SecurityVault 
@@ -33,10 +34,10 @@ class CloudSyncEngine(QThread):
             self.enviar_resumo_vendas(file_hash)
 
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            if not os.path.exists("cloud_backups"): 
-                os.makedirs("cloud_backups")
-            
-            backup_name = f"cloud_backups/backup_{timestamp}.db.vault"
+            backup_dir = Path(settings.cloud_backup_dir)
+            backup_dir.mkdir(parents=True, exist_ok=True)
+
+            backup_name = backup_dir / f"backup_{timestamp}.db.vault"
             shutil.copy2(vault_path, backup_name)
 
             # 6. LIMPEZA DE RASTROS
