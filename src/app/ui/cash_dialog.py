@@ -4,7 +4,7 @@ class CashMoveDialog(QDialog):
     def __init__(self, session_id, parent=None):
         super().__init__(parent)
         self.session_id = session_id
-        self.setWindowTitle("Movimentação de Caixa - Bertolini ERP")
+        self.setWindowTitle("Movimentação de Caixa - FTHEC ERP")
         self.setFixedSize(300, 250)
         self.init_ui()
 

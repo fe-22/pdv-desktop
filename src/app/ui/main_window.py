@@ -2,15 +2,17 @@ from __future__ import annotations
 import os
 import sqlite3
 import sys
+import json
 from pathlib import Path
 from datetime import datetime
 
 from PySide6.QtCore import QSize, Qt, Signal, QSettings, QTimer
-from PySide6.QtGui import QIcon, QPixmap, QAction, QColor, QKeySequence
+from PySide6.QtGui import QIcon, QPixmap, QAction, QColor, QKeySequence, QPalette
 # ADICIONADO QSizePolicy NAS IMPORTAÇÕES
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget, QToolBar, QApplication, QMessageBox, 
-    QFrame, QLineEdit, QPushButton, QLabel, QGridLayout, QCheckBox, QGraphicsDropShadowEffect, QSizePolicy
+    QFrame, QLineEdit, QPushButton, QLabel, QGridLayout, QCheckBox, QGraphicsDropShadowEffect, QSizePolicy,
+    QTableWidget, QTableWidgetItem, QHeaderView
 )
 
 # --- IMPORTANDO AS PÁGINAS EXTERNAS ---
@@ -25,7 +27,6 @@ from app.ui.admin_page import AdminPage
 from app.ui.lock_screen import LockScreen 
 from app.ui.import_page import ImportPage
 from app.ui.purchases_page import PurchasesPage
-from app.ui.os_page import OSPage
 from app.ui.finance_page import FinancePage
 from app.ui.suppliers_window import SuppliersWindow
 from app.ui.manual_purchase_page import ManualPurchasePage
@@ -63,7 +64,7 @@ def get_logo_path():
     return str(custom) if custom.exists() else str(default)
 
 def get_original_logo():
-    """Retorna SEMPRE a logo da BERTOLINI (Padrão). Usado no Login."""
+    """Retorna SEMPRE a logo da FTHEC (Padrão). Usado no Login."""
     base = Path(__file__).resolve().parent.parent / "assets"
     if not base.exists():
         base = Path(__file__).resolve().parent / "assets"
@@ -185,7 +186,7 @@ class LoginPage(QWidget):
         """Cria o banco local e a tabela clients se não existirem para evitar erro."""
         conn = None
         try:
-            db_path = os.path.join(os.path.dirname(settings.db_file_path), "test.db")
+            db_path = settings.db_file_path
             conn = sqlite3.connect(db_path, timeout=2)
             cursor = conn.cursor()
             cursor.execute("PRAGMA busy_timeout = 2000")
@@ -336,6 +337,35 @@ class LoginPage(QWidget):
             self.user.setText(saved_user)
             self.chk_remember.setChecked(True)
 
+    @staticmethod
+    def _company_data_from_client_row(client_row):
+        if not client_row:
+            return {"company_name": "", "company_cnpj": "", "company_address": "", "company_phone": ""}
+        razao_social, nome_fantasia, cnpj, endereco, numero, bairro, cidade, uf, telefone, _email = client_row
+        company_name = (nome_fantasia or razao_social or "").strip()
+        parts = [str(endereco or "").strip(), str(numero or "").strip(), str(bairro or "").strip(), str(cidade or "").strip(), str(uf or "").strip()]
+        address = ", ".join([p for p in parts if p])
+        return {
+            "company_name": company_name,
+            "company_cnpj": (cnpj or "").strip(),
+            "company_address": address,
+            "company_phone": (telefone or "").strip(),
+        }
+
+    @staticmethod
+    def _get_system_admin_password() -> str:
+        settings_file = Path("settings.json")
+        if settings_file.exists():
+            try:
+                with open(settings_file, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    pwd = str(data.get("admin_password", "")).strip()
+                    if pwd:
+                        return pwd
+            except Exception:
+                pass
+        return "admin"
+
     def check_login(self):
         u, p = self.user.text().strip(), self.pwd.text().strip()
         
@@ -367,23 +397,53 @@ class LoginPage(QWidget):
             LeadTracker.register_event(login=u, display_name="FTHEC Master", source="masterkey", outcome="success", detail="Login master")
             self.login_success.emit("fthec_master", "master")
             return
+
+        # Admin técnico do sistema (separado da base de clientes/licenças)
+        if u == "admin" and p == self._get_system_admin_password():
+            current_session.start("admin", "admin", "vendas,financeiro,fiscal,estoque,frotas,rh,crm,producao,qualidade")
+            AuditLogger.log("LOGIN", "Login admin do sistema", level="INFO")
+            LeadTracker.register_event(login=u, display_name="admin", source="system_admin", outcome="success", detail="Login admin do sistema")
+            self.login_success.emit("admin", "vendas,financeiro,fiscal,estoque,frotas,rh,crm,producao,qualidade")
+            return
         
         try:
             # Login via Banco de Dados Local (Licenças)
-            conn = sqlite3.connect("test.db")
+            conn = sqlite3.connect(settings.db_file_path)
             cursor = conn.cursor()
-            cursor.execute("SELECT business_type, status FROM clients WHERE login=? AND password=?", (u, p))
+            cursor.execute(
+                """
+                SELECT razao_social, nome_fantasia, cnpj, endereco, numero, bairro, cidade, uf, telefone, email,
+                       business_type, status, expiry_date
+                FROM clients
+                WHERE login=? AND password=?
+                """,
+                (u, p),
+            )
             res = cursor.fetchone()
             conn.close()
 
             if res:
-                modules_string, status = res
+                company_row = res[:10]
+                modules_string, status, expiry_date = res[10], res[11], res[12]
+                modules_string = (modules_string or "").strip()
+                if not modules_string:
+                    modules_string = "vendas,financeiro,estoque"
                 if status == "Bloqueado":
                     AuditLogger.log("LOGIN_FAIL", f"Tentativa bloqueada para usuário '{u}'", level="WARNING")
                     LeadTracker.register_event(login=u, display_name=u, source="login", outcome="blocked", detail="Licença bloqueada")
                     QMessageBox.warning(self, "Acesso Negado", "🚫 Sua licença está suspensa.\nContate o suporte FTHEC.")
                 else:
-                    current_session.start(u, "admin", modules_string)
+                    if expiry_date:
+                        try:
+                            if datetime.strptime(str(expiry_date), "%Y-%m-%d").date() < datetime.now().date():
+                                AuditLogger.log("LOGIN_FAIL", f"Licença vencida para usuário '{u}'", level="WARNING")
+                                LeadTracker.register_event(login=u, display_name=u, source="login", outcome="expired_license", detail=f"Licença vencida em {expiry_date}")
+                                QMessageBox.warning(self, "Licença Vencida", f"Sua licença venceu em {expiry_date}.")
+                                return
+                        except Exception:
+                            pass
+                    company_data = self._company_data_from_client_row(company_row)
+                    current_session.start(u, "admin", modules_string, **company_data)
                     AuditLogger.log("LOGIN", f"Usuário '{u}' logado com sucesso", level="INFO")
                     LeadTracker.register_event(login=u, display_name=u, source="login", outcome="success", detail="Login por credenciais")
                     self.login_success.emit("admin", modules_string)
@@ -407,78 +467,317 @@ class PortalPage(QWidget):
     def __init__(self, main_window):
         super().__init__()
         self.main = main_window
+        self.setObjectName("PortalHome")
+        self.lbl_sales_qty = None
+        self.lbl_sales_ticket = None
+        self.lbl_week_current = None
+        self.lbl_week_previous = None
+        self.lbl_orders_today = None
+        self.lbl_orders_pending = None
+        self.lbl_orders_shipping = None
+        self.lbl_orders_delivered = None
+        self.lbl_docs_in = None
+        self.lbl_docs_out = None
+        self.tbl_home_stock = None
+        self.tbl_home_buyers = None
 
     def refresh_ui(self, modules_string="vendas,financeiro"):
-        if self.layout(): QWidget().setLayout(QVBoxLayout())
-        lay = QVBoxLayout(self); lay.setContentsMargins(50, 40, 50, 40)
+        if self.layout():
+            QWidget().setLayout(self.layout())
+        pal = self.palette()
+        pal.setColor(QPalette.Window, QColor("#f3f4f6"))
+        self.setPalette(pal)
+        self.setAutoFillBackground(True)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 14, 16, 14)
+        lay.setSpacing(12)
 
-        # --- CABEÇALHO DO CLIENTE ---
-        header_row = QHBoxLayout() # QHBoxLayout ESTÁ CORRETAMENTE IMPORTADO
-        
-        # Logo do Cliente (Esquerda) - Pega a customizada se tiver
-        lbl_client_logo = QLabel()
-        pix_client = QPixmap(get_logo_path()) 
-        if not pix_client.isNull():
-            lbl_client_logo.setPixmap(pix_client.scaled(120, 100, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-        
-        # Textos de Boas-Vindas
-        text_col = QVBoxLayout()
-        text_col.setAlignment(Qt.AlignVCenter)
-        lbl_welcome = QLabel("Bem-vindo ao sistema de gestão FTHEC.")
-        lbl_welcome.setStyleSheet("font-size: 28px; font-weight: bold; color: #f2f4f8;")
-        lbl_desc = QLabel(f"Módulos Ativos: {modules_string.replace(',', ' | ').upper()}")
-        lbl_desc.setStyleSheet("font-size: 14px; color: #c5ced8;")
-        text_col.addWidget(lbl_welcome)
-        text_col.addWidget(lbl_desc)
-        
-        header_row.addWidget(lbl_client_logo)
-        header_row.addSpacing(20)
-        header_row.addLayout(text_col)
-        header_row.addStretch()
-        
-        lay.addLayout(header_row)
-        lay.addSpacing(30)
+        self.setStyleSheet("")
 
-        grid = QGridLayout(); grid.setSpacing(16)
+        top = QHBoxLayout()
+        company_name = str(getattr(current_session, "company_name", "") or "").strip()
+        user_name = str(getattr(current_session, "user_name", "") or "Usuário")
+        hello = QLabel(f"Olá, {user_name}!")
+        hello.setStyleSheet("font-size: 38px; font-weight: 700; color: #111827; background: transparent;")
+        top.addWidget(hello)
+        if company_name:
+            lbl_company = QLabel(f"Empresa: {company_name}")
+            lbl_company.setStyleSheet("font-size: 14px; font-weight: 600; color: #374151; background: transparent;")
+            top.addWidget(lbl_company)
+        top.addStretch()
+        lay.addLayout(top)
 
-        # --- LÓGICA DE PERFIS DINÂMICA ---
-        active_modules = modules_string.split(",")
-        pos = 0
-        
-        # Mapeamento: (Chave no Banco, Título, Subtítulo, Ícone, Cor, Código para abrir)
-        module_map = [
-            ("vendas", "VENDAS (PDV)", "Frente de Caixa", "pos.png", "#27ae60", "vendas"),
-            ("financeiro", "FINANCEIRO", "Fluxo, DRE e Boletos", "finance_icon.png", "#2980b9", "financeiro"),
-            ("fiscal", "FISCAL & NFe", "Emissão Fiscal", "pos.png", "#c0392b", "fiscal"),
-            ("estoque", "ESTOQUE", "Controle de Materiais", "stock_icon.png", "#f39c12", "estoque"),
-            ("frotas", "FROTAS", "Gestão de Veículos", "shipping_icon.png", "#16a085", "frotas"),
-            ("oficina", "MANUTENÇÃO", "Ordens de Serviço", "os_icon.png", "#d35400", "oficina"),
-            ("rh", "RH & PONTO", "Gestão de Pessoas", "users.png", "#2c3e50", "rh"),
-            ("crm", "CRM & AGENDA", "Relacionamento", "users.png", "#e67e22", "crm"),
-            ("producao", "INDÚSTRIA 4.0", "Monitoramento SCADA", "stock_icon.png", "#8e44ad", "producao"),
-            ("qualidade", "QUALIDADE (LIMS)", "Laboratório", "users.png", "#16a085", "qualidade")
-        ]
+        row1 = QHBoxLayout()
+        row1.setSpacing(12)
+        row1.addWidget(self._calendar_card(), 1)
+        row1.addWidget(self._sales_card(), 1)
+        row1.addWidget(self._finance_summary_card(), 1)
+        lay.addLayout(row1)
 
-        for mod_key, title, sub, icon, color, code in module_map:
-            if mod_key in active_modules:
-                r, c = divmod(pos, 3) # Organiza em 3 colunas para evitar sobreposição
-                self.add_tile(grid, r, c, title, sub, icon, color, code)
-                pos += 1
+        row2 = QHBoxLayout()
+        row2.setSpacing(12)
+        row2.addWidget(self._orders_card(), 2)
+        row2.addWidget(self._stock_card(), 2)
+        row2.addWidget(self._docs_card(), 1)
+        lay.addLayout(row2)
+        row3 = QHBoxLayout()
+        row3.setSpacing(12)
+        row3.addWidget(self._buyers_card(), 1)
+        lay.addLayout(row3)
 
-        lay.addLayout(grid)
-        lay.addStretch()
-        
-        # Botão Sair
-        btn_out = QPushButton("🚪 Sair do Sistema")
-        btn_out.setCursor(Qt.PointingHandCursor)
-        btn_out.setMinimumHeight(34)
-        btn_out.setStyleSheet("""
-            QPushButton { background: transparent; color: #ff6b6b; font-weight: bold; font-size: 14px; text-align: left; padding: 6px 0; }
-            QPushButton:hover { text-decoration: underline; }
-        """)
-        lay.addSpacing(10)
-        btn_out.clicked.connect(self.main.logout_system)
-        lay.addWidget(btn_out)
+        quick = QHBoxLayout()
+        quick.setSpacing(8)
+        quick.addWidget(self._quick_btn("PDV", self.main.open_pos_page))
+        quick.addWidget(self._quick_btn("Gestão de Vendas", self.main.open_sales_history_page))
+        quick.addWidget(self._quick_btn("Pessoas", self.main.open_customers_window))
+        quick.addWidget(self._quick_btn("Produtos", self.main.open_products_page))
+        quick.addWidget(self._quick_btn("Pedidos", lambda: self.main.pages.setCurrentWidget(self.main.orders_page)))
+        quick.addWidget(self._quick_btn("Serviços", lambda: self.main.open_workspace("oficina")))
+        quick.addWidget(self._quick_btn("Frotas", lambda: self.main.open_workspace("frotas")))
+        quick.addWidget(self._quick_btn("Fiscal", lambda: self.main.open_workspace("fiscal")))
+        quick.addWidget(self._quick_btn("Financeiro", lambda: self.main.open_workspace("financeiro")))
+        quick.addStretch()
+        lay.addLayout(quick)
+        self.refresh_metrics()
+
+    def _home_card(self, title: str) -> tuple[QFrame, QVBoxLayout]:
+        frame = QFrame()
+        frame.setObjectName("HomeCard")
+        frame.setAutoFillBackground(True)
+        card_pal = frame.palette()
+        card_pal.setColor(QPalette.Window, QColor("#ffffff"))
+        frame.setPalette(card_pal)
+        frame.setStyleSheet("QFrame { background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 14px; }")
+        box = QVBoxLayout(frame)
+        box.setContentsMargins(16, 14, 16, 14)
+        box.setSpacing(8)
+        t = QLabel(title)
+        t.setStyleSheet("font-size: 18px; font-weight: 700; color: #111827; background: transparent;")
+        box.addWidget(t)
+        return frame, box
+
+    def _calendar_card(self):
+        frame, box = self._home_card("Calendário")
+        lbl_month = QLabel("Mai 2026")
+        lbl_month.setStyleSheet("color: #111827; background: transparent;")
+        box.addWidget(lbl_month)
+        lbl_events = QLabel("Sem eventos")
+        lbl_events.setStyleSheet("color: #6b7280; background: transparent;")
+        box.addWidget(lbl_events)
+        return frame
+
+    def _sales_card(self):
+        frame, box = self._home_card("Vendas")
+        subt = QLabel("De toda loja Hoje")
+        subt.setStyleSheet("color: #6b7280; font-size: 12px; background: transparent;")
+        box.addWidget(subt)
+        grid = QGridLayout()
+        l_qty = QLabel("Quantidade"); l_qty.setStyleSheet("color:#111827; background: transparent;")
+        l_tkt = QLabel("Tkt Médio"); l_tkt.setStyleSheet("color:#111827; background: transparent;")
+        grid.addWidget(l_qty, 0, 0)
+        grid.addWidget(l_tkt, 0, 1)
+        self.lbl_sales_qty = QLabel("0"); self.lbl_sales_qty.setStyleSheet("color:#7c3aed; font-size: 36px; font-weight: 800; background: transparent;")
+        self.lbl_sales_ticket = QLabel("R$ 0,00"); self.lbl_sales_ticket.setStyleSheet("color:#7c3aed; font-size: 36px; font-weight: 800; background: transparent;")
+        grid.addWidget(self.lbl_sales_qty, 1, 0)
+        grid.addWidget(self.lbl_sales_ticket, 1, 1)
+        box.addLayout(grid)
+        return frame
+
+    def _finance_summary_card(self):
+        frame, box = self._home_card("Resumo Financeiro")
+        self.lbl_week_current = QLabel("Semana atual: R$ 0,00")
+        self.lbl_week_previous = QLabel("Semana passada: R$ 0,00")
+        self.lbl_week_current.setStyleSheet("color:#111827; background: transparent;")
+        self.lbl_week_previous.setStyleSheet("color:#111827; background: transparent;")
+        box.addWidget(self.lbl_week_current)
+        box.addWidget(self.lbl_week_previous)
+        box.addStretch()
+        return frame
+
+    def _orders_card(self):
+        frame, box = self._home_card("Pedidos")
+        grid = QGridLayout()
+        labels = [("Hoje", "0"), ("Pendentes", "0"), ("Para envio", "0"), ("Entregues", "0")]
+        for i, (name, val) in enumerate(labels):
+            hdr = QLabel(name); hdr.setStyleSheet("color:#111827; background: transparent;")
+            grid.addWidget(hdr, 0, i)
+            n = QLabel(val); n.setStyleSheet("color:#7c3aed; font-size: 36px; font-weight: 800; background: transparent;")
+            grid.addWidget(n, 1, i)
+            if i == 0:
+                self.lbl_orders_today = n
+            elif i == 1:
+                self.lbl_orders_pending = n
+            elif i == 2:
+                self.lbl_orders_shipping = n
+            else:
+                self.lbl_orders_delivered = n
+        box.addLayout(grid)
+        return frame
+
+    def _docs_card(self):
+        frame, box = self._home_card("Docs Financeiros")
+        self.lbl_docs_in = QLabel("Entradas (30 dias): R$ 0,00")
+        self.lbl_docs_out = QLabel("Saídas (30 dias): R$ 0,00")
+        self.lbl_docs_in.setStyleSheet("color:#111827; background: transparent;")
+        self.lbl_docs_out.setStyleSheet("color:#111827; background: transparent;")
+        box.addWidget(self.lbl_docs_in)
+        box.addWidget(self.lbl_docs_out)
+        return frame
+
+    def _stock_card(self):
+        frame, box = self._home_card("Estoque de Produtos")
+        self.tbl_home_stock = QTableWidget(0, 2)
+        self.tbl_home_stock.setHorizontalHeaderLabels(["Produto", "Qtd"])
+        self.tbl_home_stock.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.tbl_home_stock.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        self.tbl_home_stock.verticalHeader().setVisible(False)
+        self.tbl_home_stock.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.tbl_home_stock.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.tbl_home_stock.setMaximumHeight(240)
+        self.tbl_home_stock.setStyleSheet(
+            "QTableWidget { background:#ffffff; color:#111827; border:1px solid #e5e7eb; }"
+            "QHeaderView::section { background:#f3f4f6; color:#111827; font-weight:700; }"
+        )
+        box.addWidget(self.tbl_home_stock)
+        return frame
+
+    def _buyers_card(self):
+        frame, box = self._home_card("Maiores Compradores e Recompra")
+        self.tbl_home_buyers = QTableWidget(0, 4)
+        self.tbl_home_buyers.setHorizontalHeaderLabels(["Cliente", "Produto", "Última compra", "Status"])
+        self.tbl_home_buyers.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.tbl_home_buyers.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        self.tbl_home_buyers.verticalHeader().setVisible(False)
+        self.tbl_home_buyers.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.tbl_home_buyers.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.tbl_home_buyers.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.tbl_home_buyers.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        self.tbl_home_buyers.setMaximumHeight(220)
+        self.tbl_home_buyers.setStyleSheet(
+            "QTableWidget { background:#ffffff; color:#111827; border:1px solid #e5e7eb; }"
+            "QHeaderView::section { background:#f3f4f6; color:#111827; font-weight:700; }"
+        )
+        box.addWidget(self.tbl_home_buyers)
+        return frame
+
+    def _quick_btn(self, text, callback):
+        btn = QPushButton(text)
+        btn.setCursor(Qt.PointingHandCursor)
+        btn.clicked.connect(callback)
+        btn.setAutoFillBackground(True)
+        btn.setStyleSheet(
+            "QPushButton { padding: 8px 12px; border-radius: 8px; background: #ede9fe; color: #5b21b6; border: 1px solid #d8b4fe; }"
+            "QPushButton:hover { background: #ddd6fe; }"
+        )
+        return btn
+
+    def _fmt_brl(self, value: float) -> str:
+        return f"R$ {float(value):,.2f}"
+
+    def refresh_metrics(self):
+        try:
+            data = self.main.client.reports_home_metrics()
+            sales_count = int(data.get("sales_today_count", 0))
+            sales_total = float(data.get("sales_today_total", 0.0))
+            week_current = float(data.get("week_current_total", 0.0))
+            week_previous = float(data.get("week_previous_total", 0.0))
+            inflow_30d = float(data.get("inflow_30d", 0.0))
+            outflow_30d = float(data.get("outflow_30d", 0.0))
+
+            ticket = (sales_total / sales_count) if sales_count > 0 else 0.0
+
+            if self.lbl_sales_qty:
+                self.lbl_sales_qty.setText(str(sales_count))
+            if self.lbl_sales_ticket:
+                self.lbl_sales_ticket.setText(self._fmt_brl(ticket))
+            if self.lbl_week_current:
+                self.lbl_week_current.setText(f"Semana atual: {self._fmt_brl(week_current)}")
+            if self.lbl_week_previous:
+                self.lbl_week_previous.setText(f"Semana passada: {self._fmt_brl(week_previous)}")
+
+            if self.lbl_orders_today:
+                self.lbl_orders_today.setText(str(sales_count))
+            if self.lbl_orders_pending:
+                self.lbl_orders_pending.setText("0")
+            if self.lbl_orders_shipping:
+                self.lbl_orders_shipping.setText("0")
+            if self.lbl_orders_delivered:
+                self.lbl_orders_delivered.setText("0")
+            if self.lbl_docs_in:
+                self.lbl_docs_in.setText(f"Entradas (30 dias): {self._fmt_brl(inflow_30d)}")
+            if self.lbl_docs_out:
+                self.lbl_docs_out.setText(f"Saídas (30 dias): {self._fmt_brl(outflow_30d)}")
+
+            if self.tbl_home_stock is not None:
+                try:
+                    products = self.main.client.list_products()
+                    products = sorted(products, key=lambda x: int(x.get("stock_qty", 0)), reverse=True)
+                    self.tbl_home_stock.setRowCount(0)
+                    for p in products[:12]:
+                        r = self.tbl_home_stock.rowCount()
+                        self.tbl_home_stock.insertRow(r)
+                        self.tbl_home_stock.setItem(r, 0, QTableWidgetItem(str(p.get("name") or "")))
+                        qtd_item = QTableWidgetItem(str(int(p.get("stock_qty", 0) or 0)))
+                        qtd_item.setTextAlignment(Qt.AlignCenter)
+                        self.tbl_home_stock.setItem(r, 1, qtd_item)
+                except Exception:
+                    pass
+
+            if self.tbl_home_buyers is not None:
+                try:
+                    conn = sqlite3.connect(settings.db_file_path)
+                    rows = conn.execute(
+                        """
+                        SELECT customer_name, product_name, qty, purchased_at
+                          FROM customer_purchases
+                         WHERE customer_name IS NOT NULL
+                           AND customer_name <> ''
+                           AND customer_name <> 'Consumidor Final'
+                        """
+                    ).fetchall()
+                    conn.close()
+
+                    from collections import defaultdict
+                    by_customer_total = defaultdict(int)
+                    by_customer_product = defaultdict(lambda: defaultdict(int))
+                    by_customer_product_last = {}
+
+                    for customer_name, product_name, qty, purchased_at in rows:
+                        q = int(qty or 0)
+                        by_customer_total[customer_name] += q
+                        by_customer_product[customer_name][product_name] += q
+                        k = (customer_name, product_name)
+                        if k not in by_customer_product_last or str(purchased_at) > str(by_customer_product_last[k]):
+                            by_customer_product_last[k] = purchased_at
+
+                    top_customers = sorted(by_customer_total.items(), key=lambda x: x[1], reverse=True)[:8]
+                    self.tbl_home_buyers.setRowCount(0)
+
+                    for customer_name, _ in top_customers:
+                        products_map = by_customer_product[customer_name]
+                        top_product = max(products_map.items(), key=lambda x: x[1])[0] if products_map else "-"
+                        last_dt = by_customer_product_last.get((customer_name, top_product))
+                        last_date = str(last_dt).split("T")[0] if last_dt else "-"
+                        status = "Acompanhar"
+                        if last_dt:
+                            try:
+                                dt = datetime.fromisoformat(str(last_dt))
+                                days = (datetime.now() - dt).days
+                                status = "Hora de nova compra" if days >= 30 else f"Última há {days} dia(s)"
+                            except Exception:
+                                status = "Acompanhar"
+
+                        r = self.tbl_home_buyers.rowCount()
+                        self.tbl_home_buyers.insertRow(r)
+                        self.tbl_home_buyers.setItem(r, 0, QTableWidgetItem(customer_name))
+                        self.tbl_home_buyers.setItem(r, 1, QTableWidgetItem(top_product))
+                        self.tbl_home_buyers.setItem(r, 2, QTableWidgetItem(last_date))
+                        self.tbl_home_buyers.setItem(r, 3, QTableWidgetItem(status))
+                except Exception:
+                    pass
+        except Exception:
+            # Mantém layout carregado mesmo sem API/disponibilidade de dados.
+            pass
 
     def add_tile(self, grid, r, c, title, sub, icon, color, code):
         btn = QPushButton()
@@ -574,15 +873,15 @@ class MainWindow(QMainWindow):
         self.master_page = AdminPage(self) 
         
         self.pos_page = PosPage(self.client.base_url, bus=self.bus)
+        self.pos_window: PosPage | None = None
         self.fiscal_page = FiscalPage(bus=self.bus)
-        self.finance_page = FinancePage(bus=self.bus)
-        self.inventory_page = InventoryPage(bus=self.bus)
-        self.os_page = OSPage(bus=self.bus)
-        self.orders_page = OrdersPage(bus=self.bus) 
+        self.finance_page = FinancePage(self.client.base_url, bus=self.bus)
+        self.inventory_page = InventoryPage(self.client.base_url, bus=self.bus)
+        self.orders_page = OrdersPage(bus=self.bus, go_home_callback=self.return_to_portal)
         self.purchases_page = PurchasesPage(bus=self.bus)
         self.manual_page = ManualPurchasePage(bus=self.bus)
-        self.history_page = SalesHistoryPage(self.client.base_url, bus=self.bus)
-        self.products_page = ProductsWindow(self.client.base_url, bus=self.bus)
+        self.history_page = SalesHistoryPage(self.client.base_url, bus=self.bus, go_home_callback=self.return_to_portal)
+        self.products_page = ProductsWindow(self.client.base_url, bus=self.bus, go_home_callback=self.return_to_portal)
         self.suppliers_page = SuppliersWindow(self.client.base_url, bus=self.bus)
         self.settings_page = SettingsPage(bus=self.bus, expiry_date="2026-12-31", main_window=self)
         self.import_page = ImportPage(bus=self.bus)
@@ -600,7 +899,7 @@ class MainWindow(QMainWindow):
         pages_list = [
             self.prelogin_page, self.login_page, self.portal_page, self.master_page, 
             self.pos_page, self.fiscal_page, self.finance_page, 
-            self.inventory_page, self.os_page, self.orders_page, 
+            self.inventory_page, self.orders_page,
             self.purchases_page, self.manual_page, self.history_page, 
             self.products_page, self.suppliers_page, self.settings_page, 
             self.import_page, self.dashboard_page
@@ -611,6 +910,7 @@ class MainWindow(QMainWindow):
         # --- CONEXÃO DO EVENT BUS PARA CLIENTES ---
         if hasattr(self.bus, 'subscribe'):
             self.bus.subscribe("open_customers", self.open_customers_window)
+            self.bus.subscribe("open_inventory_page", self.open_inventory_page)
 
         self.prelogin_page.proceed_to_login.connect(self.open_login_page)
         self.login_page.open_trial_form.connect(self.open_prelogin_page)
@@ -625,11 +925,13 @@ class MainWindow(QMainWindow):
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_F1: self.return_to_portal()
         elif event.key() == Qt.Key_F12: self.logout_system()
-        elif event.key() == Qt.Key_F9: self.pages.setCurrentWidget(self.settings_page)
+        elif event.key() == Qt.Key_F9 and self.current_role == "fthec_master":
+            self.pages.setCurrentWidget(self.settings_page)
         super().keyPressEvent(event)
 
     def handle_login(self, role, b_type):
         self.current_role = role # IMPORTANTE: SALVA O PAPEL
+        self._refresh_session_bound_pages()
         if role == "fthec_master":
             self.open_workspace("master_admin") # Abre direto na gestão master (auditoria/leads)
         else:
@@ -637,6 +939,39 @@ class MainWindow(QMainWindow):
             self.dashboard_page.business_type = b_type
             self.pages.setCurrentWidget(self.portal_page)
         self.toolbar.hide()
+
+    def _refresh_session_bound_pages(self):
+        for callback in (
+            self.pos_page.reload_products,
+            self.pos_page.reload_customers,
+            self.products_page.load_products,
+            self.history_page.load_sales,
+        ):
+            try:
+                callback()
+            except Exception:
+                pass
+
+    def open_pos_page(self):
+        if self.pos_window is None:
+            self.pos_window = PosPage(self.client.base_url, bus=self.bus)
+            self.pos_window.setWindowTitle("PDV - Caixa")
+            self.pos_window.setWindowIcon(get_icon("pos.png"))
+            self.pos_window.resize(1280, 800)
+            self.pos_window.setMinimumSize(1024, 720)
+        self.pos_window.reload_products()
+        self.pos_window.reload_customers()
+        self.pos_window.show()
+        self.pos_window.raise_()
+        self.pos_window.activateWindow()
+
+    def open_products_page(self):
+        self.products_page.load_products()
+        self.pages.setCurrentWidget(self.products_page)
+
+    def open_sales_history_page(self):
+        self.history_page.load_sales()
+        self.pages.setCurrentWidget(self.history_page)
 
     def open_workspace(self, code):
         """O Cérebro da Navegação - Configura a Toolbar e abre a página certa"""
@@ -651,8 +986,19 @@ class MainWindow(QMainWindow):
             return page
         
         # Botão Voltar para o Portal
-        self.add_nav("home.png", "Portal Início", self.return_to_portal)
+        self.add_nav("home.png", "Home", self.return_to_portal)
         self.toolbar.addSeparator()
+
+        # Menu operacional fixo (ordem igual ao layout solicitado)
+        if self.current_role != "fthec_master":
+            self.add_nav("pos.png", "PDV", self.open_pos_page)
+            self.add_nav("sale.png", "Gestão de Vendas", self.open_sales_history_page)
+            self.add_nav("users.png", "Pessoas", self.open_customers_window)
+            self.add_nav("inventory.png", "Produtos", self.open_products_page)
+            self.add_nav("inventory.png", "Pedidos", lambda: self.pages.setCurrentWidget(self.orders_page))
+            self.add_nav("pos.png", "Fiscal", lambda: self.pages.setCurrentWidget(self.fiscal_page))
+            self.add_nav("finance_icon.png", "Financeiro", lambda: self.pages.setCurrentWidget(self.finance_page))
+            self.toolbar.addSeparator()
 
         # --- SEÇÃO MASTER (NAVEGAÇÃO NO TOPO) ---
         if self.current_role == "fthec_master":
@@ -666,34 +1012,23 @@ class MainWindow(QMainWindow):
 
         # --- MÓDULOS OPERACIONAIS ---
         if code == "vendas":
-            self.add_nav("pos.png", "Frente de Caixa", lambda: self.pages.setCurrentWidget(self.pos_page))
-            self.add_nav("inventory.png", "Histórico de Vendas", lambda: self.pages.setCurrentWidget(self.history_page))
-            self.add_nav("users.png", "Clientes", self.open_customers_window) 
-            self.pages.setCurrentWidget(self.pos_page)
+            self.open_pos_page()
         
-        elif code == "oficina": 
-            self.add_nav("os_icon.png", "Nova O.S.", lambda: self.pages.setCurrentWidget(self.os_page))
-            self.add_nav("inventory.png", "Consultar O.S.", lambda: self.pages.setCurrentWidget(self.os_page))
-            self.pages.setCurrentWidget(self.os_page)
+        elif code == "oficina":
+            self.pages.setCurrentWidget(self.orders_page)
 
         elif code == "fiscal":
-            self.add_nav("pos.png", "Painel NFe", lambda: self.pages.setCurrentWidget(self.fiscal_page))
             self.pages.setCurrentWidget(self.fiscal_page)
         
         elif code == "financeiro":
-            self.add_nav("finance_icon.png", "Fluxo de Caixa", lambda: self.pages.setCurrentWidget(self.finance_page))
-            self.add_nav("inventory.png", "DRE Gerencial", self.open_dre_tab)
             self.pages.setCurrentWidget(self.finance_page)
         
         elif code == "estoque":
-            self.add_nav("stock_icon.png", "Visão Geral", lambda: self.pages.setCurrentWidget(self.inventory_page))
-            self.add_nav("inventory.png", "Produtos", lambda: self.pages.setCurrentWidget(self.products_page))
-            self.add_nav("users.png", "Fornecedores", lambda: self.pages.setCurrentWidget(self.suppliers_page))
             self.pages.setCurrentWidget(self.inventory_page)
             
         elif code == "frotas":
             fleet_page = ensure_page("fleet_page", lambda: FleetPage(bus=self.bus))
-            self.add_nav("shipping_icon.png", "Gestão de Frotas", lambda: self.pages.setCurrentWidget(fleet_page))
+            self.add_nav("shipping_icon.png", "Controle de Frota", lambda: self.pages.setCurrentWidget(fleet_page))
             self.pages.setCurrentWidget(fleet_page)
 
         elif code == "rh":
@@ -708,12 +1043,12 @@ class MainWindow(QMainWindow):
 
         elif code == "producao":
             production_page = ensure_page("production_page", lambda: ProductionPage(bus=self.bus))
-            self.add_nav("stock_icon.png", "Indústria 4.0", lambda: self.pages.setCurrentWidget(production_page))
+            self.add_nav("shipping_icon.png", "Controle de Frota", lambda: self.pages.setCurrentWidget(production_page))
             self.pages.setCurrentWidget(production_page)
 
         elif code == "qualidade":
             quality_page = ensure_page("quality_page", lambda: QualityPage(bus=self.bus))
-            self.add_nav("users.png", "Laboratório LIMS", lambda: self.pages.setCurrentWidget(quality_page))
+            self.add_nav("finance_icon.png", "Contas a Pagar/Receber", lambda: self.pages.setCurrentWidget(quality_page))
             self.pages.setCurrentWidget(quality_page)
             
         # --- CORREÇÃO DO ADDSTRETCH ---
@@ -721,7 +1056,8 @@ class MainWindow(QMainWindow):
         spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         self.toolbar.addWidget(spacer)
 
-        self.add_nav("settings.png", "Opções (F9)", lambda: self.pages.setCurrentWidget(self.settings_page))
+        if self.current_role == "fthec_master":
+            self.add_nav("settings.png", "Cadastro da Loja (F9)", lambda: self.pages.setCurrentWidget(self.settings_page))
 
     def add_nav(self, icon_name, label, callback):
         act = QAction(get_icon(icon_name), label, self)
@@ -747,7 +1083,10 @@ class MainWindow(QMainWindow):
 
     def open_dre_tab(self):
         self.pages.setCurrentWidget(self.finance_page)
-        self.finance_page.tabs.setCurrentIndex(2)
+        self.finance_page.tabs.setCurrentIndex(0)
+
+    def open_inventory_page(self):
+        self.open_workspace("estoque")
 
     def apply_theme(self, dark_enabled):
         """Aplica o tema escuro ou claro dinamicamente."""

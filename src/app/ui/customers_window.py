@@ -1,181 +1,284 @@
 import sqlite3
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, 
-    QTableWidget, QTableWidgetItem, QHeaderView, QMessageBox, QGroupBox, 
-    QFormLayout, QFrame, QDialog, QAbstractItemView
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+    QTableWidget, QTableWidgetItem, QHeaderView, QMessageBox, QDialog,
+    QFormLayout, QComboBox, QAbstractItemView, QCheckBox
 )
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QIcon
+from app.core.config import settings
 
-class CustomerDialog(QDialog):
-    def __init__(self, parent=None, title="Cliente", name="", phone="", email=""):
+
+PERSON_TYPES = [
+    "Cliente",
+    "Fornecedor",
+    "Prestador de Serviço",
+    "Funcionário",
+]
+
+
+class PersonDialog(QDialog):
+    def __init__(
+        self,
+        parent=None,
+        title="Pessoa",
+        person_type="Cliente",
+        name="",
+        phone="",
+        email="",
+        document="",
+        is_manager=False,
+    ):
         super().__init__(parent)
         self.setWindowTitle(title)
-        self.setFixedWidth(400)
+        self.setFixedWidth(420)
         lay = QFormLayout(self)
-        
-        # --- INPUTS COM PLACEHOLDERS (TEXTO FANTASMA) ---
+
+        self.cmb_type = QComboBox()
+        self.cmb_type.addItems(PERSON_TYPES)
+        idx = self.cmb_type.findText(person_type)
+        self.cmb_type.setCurrentIndex(max(0, idx))
+
         self.inp_name = QLineEdit(name)
-        self.inp_name.setPlaceholderText("Digite o nome completo...")
-        
         self.inp_phone = QLineEdit(phone)
-        self.inp_phone.setPlaceholderText("Ex: (16) 99123-4567")
-        
         self.inp_email = QLineEdit(email)
-        self.inp_email.setPlaceholderText("exemplo@email.com")
-        
-        lay.addRow("Nome Completo:", self.inp_name)
-        lay.addRow("WhatsApp/Tel:", self.inp_phone)
-        lay.addRow("Email:", self.inp_email)
-        
-        btn = QPushButton("💾 Salvar")
-        btn.setStyleSheet("background-color: #27ae60; color: white; font-weight: bold; padding: 10px; border-radius: 5px;")
-        btn.setCursor(Qt.PointingHandCursor)
-        btn.clicked.connect(self.accept)
-        lay.addRow(btn)
+        self.inp_doc = QLineEdit(document)
+        self.chk_manager = QCheckBox("É gerente")
+        self.chk_manager.setChecked(bool(is_manager))
+
+        lay.addRow("Tipo:", self.cmb_type)
+        lay.addRow("Nome:", self.inp_name)
+        lay.addRow("Telefone:", self.inp_phone)
+        lay.addRow("E-mail:", self.inp_email)
+        lay.addRow("Documento:", self.inp_doc)
+        lay.addRow("", self.chk_manager)
+
+        btn_save = QPushButton("Salvar")
+        btn_save.clicked.connect(self.accept)
+        lay.addRow(btn_save)
 
     def values(self):
-        return self.inp_name.text().strip(), self.inp_phone.text().strip(), self.inp_email.text().strip()
+        return {
+            "person_type": self.cmb_type.currentText().strip(),
+            "name": self.inp_name.text().strip(),
+            "phone": self.inp_phone.text().strip(),
+            "email": self.inp_email.text().strip(),
+            "document": self.inp_doc.text().strip(),
+            "is_manager": 1 if self.chk_manager.isChecked() else 0,
+        }
+
 
 class CustomersWindow(QWidget):
     def __init__(self, api_base_url=""):
         super().__init__()
-        self.setWindowTitle("Gestão de Clientes - Bertolini ERP")
-        self.resize(900, 600)
-        
-        # Tenta carregar o ícone da aplicação
-        self.setWindowIcon(QIcon("src/app/ui/assets/icon/logo.png"))
-        
+        self.setWindowTitle("Pessoas - Cadastro Geral")
+        self.resize(980, 620)
+        self._db_path = settings.db_file_path
         self.check_db()
         self.init_ui()
         self.load_data()
 
     def check_db(self):
-        """Cria a tabela no banco local se não existir"""
-        conn = sqlite3.connect("test.db")
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS customers (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, 
-                name TEXT, 
-                phone TEXT, 
-                email TEXT
+        conn = sqlite3.connect(self._db_path)
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS people (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                person_type TEXT NOT NULL DEFAULT 'Cliente',
+                name TEXT NOT NULL,
+                phone TEXT,
+                email TEXT,
+                document TEXT,
+                is_manager INTEGER NOT NULL DEFAULT 0
             )
-        """)
+            """
+        )
+        try:
+            conn.execute("SELECT is_manager FROM people LIMIT 1")
+        except sqlite3.OperationalError:
+            conn.execute("ALTER TABLE people ADD COLUMN is_manager INTEGER NOT NULL DEFAULT 0")
+        conn.commit()
         conn.close()
 
     def init_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 20)
-        
-        # --- CABEÇALHO ---
-        header = QFrame()
-        header.setStyleSheet("background-color: #8e44ad; border-radius: 8px; padding: 15px;")
-        h_lay = QHBoxLayout(header)
-        
-        icon_lbl = QLabel("👥")
-        icon_lbl.setStyleSheet("font-size: 24px;")
-        
-        title_lbl = QLabel("BASE DE CLIENTES (CRM)")
-        title_lbl.setStyleSheet("color: white; font-weight: bold; font-size: 18px;")
-        
-        h_lay.addWidget(icon_lbl)
-        h_lay.addWidget(title_lbl)
-        h_lay.addStretch()
-        layout.addWidget(header)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(10)
 
-        # --- BARRA DE AÇÕES ---
-        actions_lay = QHBoxLayout()
-        btn_new = QPushButton("➕ Novo Cliente")
-        btn_new.setStyleSheet("background-color: #27ae60; color: white; font-weight: bold; padding: 12px; border-radius: 6px;")
-        btn_new.setCursor(Qt.PointingHandCursor)
+        title = QLabel("Cadastro de Pessoas")
+        title.setStyleSheet("font-size: 20px; font-weight: 700; color: #111827;")
+        layout.addWidget(title)
+
+        tools = QHBoxLayout()
+        self.cmb_filter = QComboBox()
+        self.cmb_filter.addItem("Todos")
+        self.cmb_filter.addItems(PERSON_TYPES)
+        self.cmb_filter.currentTextChanged.connect(self.load_data)
+        tools.addWidget(QLabel("Tipo:"))
+        tools.addWidget(self.cmb_filter)
+
+        self.inp_search = QLineEdit()
+        self.inp_search.setPlaceholderText("Buscar por nome, telefone, e-mail ou documento...")
+        self.inp_search.textChanged.connect(self.load_data)
+        tools.addWidget(self.inp_search, 1)
+
+        btn_new = QPushButton("Novo")
         btn_new.clicked.connect(self.create_new)
-        
-        btn_refresh = QPushButton("🔄 Atualizar")
+        btn_edit = QPushButton("Editar")
+        btn_edit.clicked.connect(self.edit_selected)
+        btn_delete = QPushButton("Excluir")
+        btn_delete.clicked.connect(self.delete_selected)
+        btn_refresh = QPushButton("Atualizar")
         btn_refresh.clicked.connect(self.load_data)
-        
-        actions_lay.addWidget(btn_new)
-        actions_lay.addStretch()
-        actions_lay.addWidget(btn_refresh)
-        layout.addLayout(actions_lay)
 
-        # --- TABELA DE CLIENTES ---
-        self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["ID", "Nome", "Telefone", "Email"])
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        
+        tools.addWidget(btn_new)
+        tools.addWidget(btn_edit)
+        tools.addWidget(btn_delete)
+        tools.addWidget(btn_refresh)
+        layout.addLayout(tools)
+
+        self.table = QTableWidget(0, 7)
+        self.table.setHorizontalHeaderLabels(["ID", "Tipo", "Nome", "Telefone", "E-mail", "Documento", "Gerente"])
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setAlternatingRowColors(True)
-        self.table.setStyleSheet("QTableWidget { gridline-color: #dcdde1; }")
-        
-        # Conecta o duplo clique para edição rápida
+        self.table.verticalHeader().setVisible(False)
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeToContents)
         self.table.cellDoubleClicked.connect(self.edit_selected)
-        
         layout.addWidget(self.table)
-        
-        # Rodapé de Ajuda
-        help_lbl = QLabel("💡 Dica: Dê um duplo clique em uma linha para editar os dados do cliente.")
-        help_lbl.setStyleSheet("color: #7f8c8d; font-style: italic; font-size: 11px;")
-        layout.addWidget(help_lbl)
 
-    def load_data(self):
-        """Recarrega os dados do banco local para a tabela"""
-        self.table.setRowCount(0)
-        try:
-            conn = sqlite3.connect("test.db")
-            cursor = conn.execute("SELECT id, name, phone, email FROM customers ORDER BY name ASC")
-            for row_data in cursor:
-                row = self.table.rowCount()
-                self.table.insertRow(row)
-                for i, val in enumerate(row_data):
-                    item = QTableWidgetItem(str(val))
-                    if i == 0: item.setTextAlignment(Qt.AlignCenter)
-                    self.table.setItem(row, i, item)
-            conn.close()
-        except Exception as e:
-            print(f"Erro ao carregar clientes: {e}")
-
-    def create_new(self):
-        """Abre o diálogo para cadastrar um novo cliente"""
-        dlg = CustomerDialog(self, "Novo Cliente")
-        if dlg.exec():
-            name, phone, email = dlg.values()
-            if not name:
-                QMessageBox.warning(self, "Atenção", "O nome do cliente é obrigatório.")
-                return
-            
-            try:
-                conn = sqlite3.connect("test.db")
-                conn.execute("INSERT INTO customers (name, phone, email) VALUES (?,?,?)", (name, phone, email))
-                conn.commit()
-                conn.close()
-                self.load_data()
-            except Exception as e:
-                QMessageBox.critical(self, "Erro", f"Falha ao salvar: {e}")
-
-    def edit_selected(self):
-        """Edita o cliente selecionado na tabela"""
+    def _current_id(self):
         row = self.table.currentRow()
         if row < 0:
+            return None
+        return int(self.table.item(row, 0).text())
+
+    def load_data(self):
+        self.table.setRowCount(0)
+        try:
+            conn = sqlite3.connect(self._db_path)
+            where = []
+            params = []
+
+            f = self.cmb_filter.currentText()
+            if f and f != "Todos":
+                where.append("person_type = ?")
+                params.append(f)
+
+            q = (self.inp_search.text() or "").strip()
+            if q:
+                where.append("(name LIKE ? OR phone LIKE ? OR email LIKE ? OR document LIKE ?)")
+                like = f"%{q}%"
+                params.extend([like, like, like, like])
+
+            sql = "SELECT id, person_type, name, phone, email, document, is_manager FROM people"
+            if where:
+                sql += " WHERE " + " AND ".join(where)
+            sql += " ORDER BY name ASC"
+
+            rows = conn.execute(sql, params).fetchall()
+            conn.close()
+
+            for row_data in rows:
+                r = self.table.rowCount()
+                self.table.insertRow(r)
+                for i, val in enumerate(row_data):
+                    item = QTableWidgetItem(str(val or ""))
+                    if i == 0:
+                        item.setTextAlignment(Qt.AlignCenter)
+                    if i == 6:
+                        item.setText("Sim" if str(val) in ("1", "True", "true") else "Não")
+                        item.setTextAlignment(Qt.AlignCenter)
+                    self.table.setItem(r, i, item)
+        except Exception as e:
+            QMessageBox.critical(self, "Erro", f"Falha ao carregar pessoas: {e}")
+
+    def create_new(self):
+        dlg = PersonDialog(self, title="Nova Pessoa")
+        if dlg.exec() != QDialog.Accepted:
             return
-            
-        cid = self.table.item(row, 0).text()
-        name = self.table.item(row, 1).text()
-        phone = self.table.item(row, 2).text()
-        email = self.table.item(row, 3).text()
-        
-        dlg = CustomerDialog(self, f"Editar Cliente #{cid}", name, phone, email)
-        if dlg.exec():
-            n, p, e = dlg.values()
-            if not n:
-                return
-            
-            try:
-                conn = sqlite3.connect("test.db")
-                conn.execute("UPDATE customers SET name=?, phone=?, email=? WHERE id=?", (n, p, e, cid))
-                conn.commit()
-                conn.close()
-                self.load_data()
-            except Exception as e:
-                QMessageBox.critical(self, "Erro", f"Falha ao atualizar: {e}")
+        data = dlg.values()
+        if not data["name"]:
+            QMessageBox.warning(self, "Atenção", "Nome é obrigatório.")
+            return
+        try:
+            conn = sqlite3.connect(self._db_path)
+            conn.execute(
+                "INSERT INTO people (person_type, name, phone, email, document, is_manager) VALUES (?,?,?,?,?,?)",
+                (
+                    data["person_type"],
+                    data["name"],
+                    data["phone"],
+                    data["email"],
+                    data["document"],
+                    data["is_manager"],
+                ),
+            )
+            conn.commit()
+            conn.close()
+            self.load_data()
+        except Exception as e:
+            QMessageBox.critical(self, "Erro", f"Falha ao salvar: {e}")
+
+    def edit_selected(self):
+        person_id = self._current_id()
+        if person_id is None:
+            QMessageBox.warning(self, "Atenção", "Selecione um cadastro.")
+            return
+        row = self.table.currentRow()
+        dlg = PersonDialog(
+            self,
+            title=f"Editar Pessoa #{person_id}",
+            person_type=self.table.item(row, 1).text(),
+            name=self.table.item(row, 2).text(),
+            phone=self.table.item(row, 3).text(),
+            email=self.table.item(row, 4).text(),
+            document=self.table.item(row, 5).text(),
+            is_manager=(self.table.item(row, 6).text().strip().lower() == "sim"),
+        )
+        if dlg.exec() != QDialog.Accepted:
+            return
+        data = dlg.values()
+        if not data["name"]:
+            QMessageBox.warning(self, "Atenção", "Nome é obrigatório.")
+            return
+        try:
+            conn = sqlite3.connect(self._db_path)
+            conn.execute(
+                "UPDATE people SET person_type=?, name=?, phone=?, email=?, document=?, is_manager=? WHERE id=?",
+                (
+                    data["person_type"],
+                    data["name"],
+                    data["phone"],
+                    data["email"],
+                    data["document"],
+                    data["is_manager"],
+                    person_id,
+                ),
+            )
+            conn.commit()
+            conn.close()
+            self.load_data()
+        except Exception as e:
+            QMessageBox.critical(self, "Erro", f"Falha ao atualizar: {e}")
+
+    def delete_selected(self):
+        person_id = self._current_id()
+        if person_id is None:
+            QMessageBox.warning(self, "Atenção", "Selecione um cadastro.")
+            return
+        if QMessageBox.question(self, "Confirmar", "Excluir este cadastro?") != QMessageBox.Yes:
+            return
+        try:
+            conn = sqlite3.connect(self._db_path)
+            conn.execute("DELETE FROM people WHERE id = ?", (person_id,))
+            conn.commit()
+            conn.close()
+            self.load_data()
+        except Exception as e:
+            QMessageBox.critical(self, "Erro", f"Falha ao excluir: {e}")

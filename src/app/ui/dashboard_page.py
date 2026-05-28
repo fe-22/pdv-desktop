@@ -16,6 +16,7 @@ from PySide6.QtCharts import (
 from app.clients.api_client import ApiClient
 from app.utils.pdf_generator import PDFGenerator 
 from app.core.auth import current_session 
+from app.core.config import settings
 from app.utils.stats_engine import StatsEngine 
 
 DASHBOARD_STYLES = """
@@ -24,7 +25,7 @@ DASHBOARD_STYLES = """
     QFrame#CardAlert { background-color: #ffffff; border-left: 8px solid #e67e22; border-radius: 8px; padding: 15px; }
     QFrame#CardQuality { background-color: #ffffff; border-left: 8px solid #16a085; border-radius: 8px; padding: 15px; }
     QLabel#CardTitle { color: #757575; font-size: 11px; font-weight: bold; }
-    QLabel#CardValue { color: #1a1a1a; font-size: 24px; font-weight: 800; }
+    QLabel#CardValue { color: #1a1a1a; font-size: 20px; font-weight: 800; }
     QTableWidget { background-color: #ffffff; border-radius: 10px; }
     QPushButton#RefreshBtn { background-color: #2c3e50; color: white; font-weight: bold; border-radius: 5px; }
     QPushButton#ExecBtn { background-color: #2980b9; color: white; font-weight: bold; border-radius: 5px; padding: 10px; }
@@ -37,9 +38,18 @@ def _card(title: str, value: str, style_type="normal") -> QFrame:
     elif style_type == "quality": box.setObjectName("CardQuality")
     else: box.setObjectName("Card")
     
-    lay = QVBoxLayout(box); lay.setSpacing(2)
+    box.setMinimumHeight(110)
+    box.setMinimumWidth(220)
+    box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+
+    lay = QVBoxLayout(box)
+    lay.setContentsMargins(12, 8, 12, 8)
+    lay.setSpacing(4)
     t = QLabel(title.upper()); t.setObjectName("CardTitle")
     v = QLabel(value); v.setObjectName("CardValue")
+    v.setWordWrap(True)
+    v.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+    v.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
     lay.addWidget(t); lay.addWidget(v)
     return box
 
@@ -84,6 +94,8 @@ class DashboardPage(QWidget):
 
         # 2. CARDS DINÂMICOS
         self.cards_row = QHBoxLayout()
+        self.cards_row.setContentsMargins(0, 0, 0, 0)
+        self.cards_row.setSpacing(12)
         self.setup_cards()
         self.main_layout.addLayout(self.cards_row)
 
@@ -123,22 +135,22 @@ class DashboardPage(QWidget):
             self.card_quality = _card("Índice de Qualidade", "100%", "quality")
             self.card_maint = _card("Alertas Manutenção", "0", "alert")
             
-            self.cards_row.addWidget(self.card_main)
-            self.cards_row.addWidget(self.card_quality)
-            self.cards_row.addWidget(self.card_maint)
+            self.cards_row.addWidget(self.card_main, 1)
+            self.cards_row.addWidget(self.card_quality, 1)
+            self.cards_row.addWidget(self.card_maint, 1)
             
             if current_session.has_permission("gerente"):
                 self.card_margin = _card("Margem Líquida", "0.0%", "enterprise")
-                self.cards_row.addWidget(self.card_margin)
+                self.cards_row.addWidget(self.card_margin, 1)
         else:
             self.card_main = _card("Vendas Hoje", "R$ 0,00")
             self.card_ticket = _card("Ticket Médio", "R$ 0,00")
             self.card_low = _card("Itens em Alerta", "0")
             self.card_valuation = _card("Patrimônio", "R$ 0,00")
             for c in [self.card_main, self.card_ticket, self.card_low, self.card_valuation]:
-                self.cards_row.addWidget(c)
+                self.cards_row.addWidget(c, 1)
 
-    def refresh(self):
+    def refresh(self, *_args, **_kwargs):
         try:
             self.btn_refresh.setEnabled(False)
             products = self.client.list_products()
@@ -147,7 +159,7 @@ class DashboardPage(QWidget):
             
             # --- INTEGRAÇÃO BI (Lógica Real de Banco) ---
             total_real_vendas = 0.0
-            db_conn = sqlite3.connect("test.db")
+            db_conn = sqlite3.connect(settings.db_file_path)
             cursor = db_conn.cursor()
             try:
                 # Tenta somar faturamento real se a tabela existir
@@ -191,7 +203,7 @@ class DashboardPage(QWidget):
             faturamento_txt = self.card_main.findChild(QLabel, "CardValue").text()
             faturamento = float(faturamento_txt.replace("R$ ","").replace(".","").replace(",","."))
             dados = {"faturamento": faturamento, "custos": faturamento * 0.65, "impostos": faturamento * 0.18}
-            path = PDFGenerator.gerar_relatorio_lucratividade({"razao_social": "BERTOLINI CORP - SERTÃOZINHO"}, dados)
+            path = PDFGenerator.gerar_relatorio_lucratividade({"razao_social": "FTHEC CORP - SERTÃOZINHO"}, dados)
             QMessageBox.information(self, "PDF", f"Relatório Gerado: {path}")
             os.startfile(os.path.abspath(path))
         except Exception as e: QMessageBox.critical(self, "Erro", str(e))

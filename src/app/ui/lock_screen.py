@@ -35,7 +35,7 @@ class LockScreen(QWidget):
         title.setStyleSheet("font-size: 24px; font-weight: bold; color: #e74c3c; border: none;")
         title.setAlignment(Qt.AlignCenter)
 
-        msg = QLabel("Sua licença expirou ou não foi identificada.\nPara continuar utilizando o Bertolini ERP, realize a renovação.")
+        msg = QLabel("Sua licença expirou ou não foi identificada.\nPara continuar utilizando o FTHEC ERP, realize a renovação.")
         msg.setStyleSheet("font-size: 14px; color: #34495e; border: none;")
         msg.setWordWrap(True)
         msg.setAlignment(Qt.AlignCenter)
@@ -69,7 +69,7 @@ class LockScreen(QWidget):
         btn_unlock.clicked.connect(self.handle_unlock)
 
         # Rodapé com seu contato
-        support_info = QLabel("Suporte Técnico: (16) 9xxxx-xxxx\nDesenvolvido por Bertolini Sistemas")
+        support_info = QLabel("Suporte Técnico: (16) 9xxxx-xxxx\nDesenvolvido por FTHEC Sistemas")
         support_info.setStyleSheet("font-size: 11px; color: #7f8c8d; border: none;")
         support_info.setAlignment(Qt.AlignCenter)
 

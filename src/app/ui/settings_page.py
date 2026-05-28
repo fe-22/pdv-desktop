@@ -48,7 +48,7 @@ class SettingsPage(QWidget):
         self.tab_visual = QWidget()
         self.setup_visual_tab(self.tab_visual)
 
-        self.tabs.addTab(self.tab_system, "🏢 Unidade & Sincronização")
+        self.tabs.addTab(self.tab_system, "🏢 Cadastro da Loja")
         self.tabs.addTab(self.tab_visual, "🎨 Identidade Visual")
 
         layout.addWidget(self.tabs)
@@ -79,16 +79,24 @@ class SettingsPage(QWidget):
         lay.addWidget(theme_group)
 
         # 2. Dados da Unidade (ZERADOS COM PLACEHOLDERS)
-        group = QGroupBox("Dados de Identificação")
+        group = QGroupBox("Cadastro da Loja")
         f_lay = QFormLayout(group)
         self.edit_name = QLineEdit()
         self.edit_name.setPlaceholderText("Digite o Nome Fantasia da Unidade...")
         
         self.edit_cnpj = QLineEdit()
         self.edit_cnpj.setPlaceholderText("00.000.000/0001-00")
+
+        self.edit_address = QLineEdit()
+        self.edit_address.setPlaceholderText("Rua, número, bairro, cidade/UF")
+
+        self.edit_phone = QLineEdit()
+        self.edit_phone.setPlaceholderText("(00) 00000-0000")
         
         f_lay.addRow("Nome Comercial:", self.edit_name)
         f_lay.addRow("CNPJ/CPF:", self.edit_cnpj)
+        f_lay.addRow("Endereço:", self.edit_address)
+        f_lay.addRow("Telefone:", self.edit_phone)
         lay.addWidget(group)
 
         # 3. Sincronização FTHEC & Suporte
@@ -234,6 +242,8 @@ class SettingsPage(QWidget):
         data = {
             "company_name": self.edit_name.text(),
             "cnpj": self.edit_cnpj.text(),
+            "address": self.edit_address.text(),
+            "phone": self.edit_phone.text(),
             "dark_mode": self.check_dark.isChecked()
         }
         try:
@@ -250,6 +260,8 @@ class SettingsPage(QWidget):
                     data = json.load(f)
                     self.edit_name.setText(data.get("company_name", ""))
                     self.edit_cnpj.setText(data.get("cnpj", ""))
+                    self.edit_address.setText(data.get("address", ""))
+                    self.edit_phone.setText(data.get("phone", ""))
                     is_dark = data.get("dark_mode", False)
                     self.check_dark.setChecked(is_dark)
                     if self.main_window:

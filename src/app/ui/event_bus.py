@@ -34,3 +34,6 @@ class EventBus(QObject):
         if event_name in self._subscribers:
             for callback in self._subscribers[event_name]:
                 callback(*args, **kwargs)
+
+    def publish(self, event_name: str, *args, **kwargs):
+        self.emit(event_name, *args, **kwargs)

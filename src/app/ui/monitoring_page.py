@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, QTimer, QDateTime
 from PySide6.QtGui import QColor, QIcon
+from app.core.config import settings
 
 class MonitoringPage(QWidget):
     def __init__(self, bus=None):
@@ -21,17 +22,30 @@ class MonitoringPage(QWidget):
     def check_database(self):
         """Garante que a estrutura de vendas exista para evitar erros de SQL"""
         try:
-            conn = sqlite3.connect("test.db")
+            conn = sqlite3.connect(settings.db_file_path)
             cursor = conn.cursor()
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS sales (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    total REAL DEFAULT 0,
                     total_value REAL,
                     payment_method TEXT,
+                    created_at TEXT,
                     items TEXT,
                     timestamp TEXT
                 )
             """)
+            cursor.execute("PRAGMA table_info(sales)")
+            sales_cols = {row[1] for row in cursor.fetchall()}
+            for col, definition in {
+                "total": "REAL DEFAULT 0",
+                "total_value": "REAL DEFAULT 0",
+                "payment_method": "TEXT",
+                "created_at": "TEXT",
+                "timestamp": "TEXT",
+            }.items():
+                if col not in sales_cols:
+                    cursor.execute(f"ALTER TABLE sales ADD COLUMN {col} {definition}")
             conn.commit()
             conn.close()
         except Exception as e:
@@ -107,11 +121,11 @@ class MonitoringPage(QWidget):
         """Busca faturamento real e popula tabela de unidades dinamicamente"""
         try:
             # 1. Conexão com o Banco Master
-            conn = sqlite3.connect("test.db")
+            conn = sqlite3.connect(settings.db_file_path)
             cursor = conn.cursor()
             
             # 2. Soma faturamento global real das unidades
-            cursor.execute("SELECT SUM(total_value) FROM sales")
+            cursor.execute("SELECT SUM(COALESCE(total_value, total, 0)) FROM sales")
             res_total = cursor.fetchone()[0]
             total_global = res_total if res_total else 0.0
             self.lbl_total_sales.setText(f"Vendas Totais (Sincronizadas)\nR$ {total_global:,.2f}")
@@ -120,8 +134,8 @@ class MonitoringPage(QWidget):
             cursor.execute("""
                 SELECT 
                     payment_method, 
-                    MAX(timestamp), 
-                    SUM(total_value) 
+                    MAX(COALESCE(timestamp, created_at)),
+                    SUM(COALESCE(total_value, total, 0))
                 FROM sales 
                 WHERE payment_method LIKE 'FTHEC_SYNC_FROM_%'
                 GROUP BY payment_method

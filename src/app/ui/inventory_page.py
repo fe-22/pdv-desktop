@@ -1,15 +1,33 @@
+from datetime import datetime
+from pathlib import Path
+
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, 
-    QTableWidget, QTableWidgetItem, QHeaderView, QFrame, 
-    QLineEdit, QCheckBox, QProgressBar
+    QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
+    QTableWidget, QTableWidgetItem, QHeaderView, QFrame,
+    QLineEdit, QCheckBox, QProgressBar, QMessageBox, QFileDialog
 )
 from PySide6.QtCore import Qt
 
+from reportlab.graphics.barcode import qr
+from reportlab.graphics.barcode import code128
+from reportlab.graphics import renderPDF
+from reportlab.graphics.shapes import Drawing
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.units import mm
+from reportlab.pdfgen import canvas
+
+from app.clients.api_client import ApiClient
+from app.utils.pdf_generator import PDFGenerator
+
 class InventoryPage(QWidget):
-    def __init__(self, bus=None):
+    def __init__(self, api_base_url: str, bus=None):
         super().__init__()
         self.bus = bus
+        self.client = ApiClient(api_base_url)
+        self._products = []
         self.init_ui()
+        self._connect_events()
+        self.refresh_data()
 
     def init_ui(self):
         layout = QVBoxLayout(self)
@@ -32,16 +50,35 @@ class InventoryPage(QWidget):
         self.search_bar = QLineEdit()
         self.search_bar.setPlaceholderText("🔍 Buscar produto no almoxarifado...")
         self.search_bar.setMinimumHeight(40)
+        self.search_bar.setStyleSheet("""
+            QLineEdit {
+                background-color: #ffffff;
+                color: #111827;
+                border: 1px solid #334155;
+                border-radius: 6px;
+                padding: 0 10px;
+            }
+        """)
         
         self.check_low_stock = QCheckBox("Mostrar apenas estoque baixo")
         
-        btn_export = QPushButton("Exportar Inventário (PDF)")
-        btn_export.setStyleSheet("background-color: #34495e; color: white; padding: 10px;")
+        self.btn_export = QPushButton("Exportar Inventário (PDF)")
+        self.btn_export.clicked.connect(self.export_inventory_pdf)
+
+        self.btn_print_label_selected = QPushButton("Etiqueta QR (Selecionado)")
+        self.btn_print_label_selected.clicked.connect(self.print_qrcode_label_selected)
+
+        self.btn_print_label_all = QPushButton("Etiquetas QR (Lote)")
+        self.btn_print_label_all.clicked.connect(self.print_qrcode_label_all)
+
+        self.btn_export.setStyleSheet("background-color: #34495e; color: white; padding: 10px;")
         
         tools.addWidget(self.search_bar, stretch=2)
         tools.addWidget(self.check_low_stock)
         tools.addStretch()
-        tools.addWidget(btn_export)
+        tools.addWidget(self.btn_print_label_selected)
+        tools.addWidget(self.btn_print_label_all)
+        tools.addWidget(self.btn_export)
         layout.addLayout(tools)
 
         # --- TABELA DE ESTOQUE ---
@@ -50,11 +87,40 @@ class InventoryPage(QWidget):
             "SKU", "Produto", "Categoria", "Mínimo", "Atual", "Status Visual"
         ])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.table.setStyleSheet("background-color: white; border-radius: 8px;")
+        self.table.setStyleSheet("""
+            QTableWidget {
+                background-color: #ffffff;
+                color: #111827;
+                gridline-color: #d1d5db;
+                border: 1px solid #334155;
+                border-radius: 8px;
+                selection-background-color: #dbeafe;
+                selection-color: #0f172a;
+            }
+            QTableWidget::item {
+                color: #111827;
+                padding: 4px 6px;
+            }
+            QHeaderView::section {
+                background-color: #0f172a;
+                color: #f8fafc;
+                font-weight: 700;
+                border: none;
+                padding: 6px 8px;
+            }
+        """)
         layout.addWidget(self.table)
 
-        # Exemplo de dado inserido
-        self.add_inventory_row("PNEU-001", "Pneu Aro 29 Pirelli", "Peças", 5, 2)
+    def _connect_events(self):
+        self.search_bar.textChanged.connect(self.apply_filters)
+        self.check_low_stock.stateChanged.connect(self.apply_filters)
+        if self.bus:
+            self.bus.products_changed.connect(self.refresh_data)
+            self.bus.stock_changed.connect(self.refresh_data)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh_data()
 
     def create_kpi_card(self, title, value, color):
         card = QFrame()
@@ -90,3 +156,157 @@ class InventoryPage(QWidget):
             progress.setStyleSheet("QProgressBar::chunk { background-color: #2ecc71; }")
             
         self.table.setCellWidget(row, 5, progress)
+
+    def refresh_data(self):
+        try:
+            self._products = self.client.list_products()
+            self._refresh_kpis(self._products)
+            self.apply_filters()
+        except Exception as e:
+            QMessageBox.critical(self, "Erro", f"Falha ao atualizar estoque:\n{e}")
+
+    def _refresh_kpis(self, products):
+        total = len(products)
+        critical = sum(1 for p in products if int(p.get("stock_qty", 0) or 0) <= int(p.get("min_stock", 0) or 0))
+        total_value = sum(float(p.get("price", 0.0) or 0.0) * float(p.get("stock_qty", 0.0) or 0.0) for p in products)
+
+        self.card_total.layout().itemAt(1).widget().setText(f"{total:,}".replace(",", "."))
+        self.card_critical.layout().itemAt(1).widget().setText(str(critical))
+        value_brl = f"R$ {total_value:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        self.card_value.layout().itemAt(1).widget().setText(value_brl)
+
+    def apply_filters(self):
+        term = self.search_bar.text().strip().lower()
+        only_low = self.check_low_stock.isChecked()
+
+        self.table.setRowCount(0)
+        for p in self._products:
+            name = str(p.get("name") or "")
+            sku = str(p.get("sku") or "")
+            category = str(p.get("type") or "Produto")
+            min_q = int(p.get("min_stock", 0) or 0)
+            current_q = int(p.get("stock_qty", 0) or 0)
+
+            haystack = f"{name} {sku} {category}".lower()
+            if term and term not in haystack:
+                continue
+            if only_low and current_q > min_q:
+                continue
+
+            self.add_inventory_row(sku or "-", name, category, max(min_q, 1), current_q)
+
+    def export_inventory_pdf(self):
+        try:
+            rows = []
+            for p in self._products:
+                rows.append((
+                    p.get("id"),
+                    p.get("name") or "",
+                    float(p.get("cost_price", 0.0) or 0.0),
+                    float(p.get("price", 0.0) or 0.0),
+                    int(p.get("stock_qty", 0) or 0),
+                    int(p.get("min_stock", 0) or 0),
+                ))
+            path = PDFGenerator.gerar_inventario_pdf(rows)
+            QMessageBox.information(self, "Inventário exportado", f"Arquivo gerado:\n{path}")
+        except Exception as e:
+            QMessageBox.critical(self, "Erro", f"Falha ao exportar inventário:\n{e}")
+
+    def _selected_product(self):
+        row = self.table.currentRow()
+        if row < 0:
+            return None
+        sku = self.table.item(row, 0).text()
+        name = self.table.item(row, 1).text()
+        for p in self._products:
+            if (p.get("sku") or "-") == sku and (p.get("name") or "") == name:
+                return p
+        return None
+
+    @staticmethod
+    def _qrcode_payload(product: dict) -> str:
+        pid = product.get("id")
+        sku = product.get("sku") or ""
+        name = product.get("name") or ""
+        barcode = product.get("barcode") or ""
+        return f"ID:{pid}|SKU:{sku}|NOME:{name}|BARCODE:{barcode}"
+
+    def _draw_label(self, c: canvas.Canvas, x: float, y: float, w: float, h: float, product: dict):
+        c.setFont("Helvetica-Bold", 8)
+        c.drawString(x + 2 * mm, y + h - 6 * mm, (product.get("name") or "")[:28])
+        c.setFont("Helvetica", 7)
+        c.drawString(x + 2 * mm, y + h - 10 * mm, f"SKU: {product.get('sku') or '-'}")
+        c.drawString(x + 2 * mm, y + h - 14 * mm, f"R$ {float(product.get('price', 0.0) or 0.0):.2f}")
+
+        qr_widget = qr.QrCodeWidget(self._qrcode_payload(product))
+        bounds = qr_widget.getBounds()
+        size = min(w - 8 * mm, h - 24 * mm)
+        sx = size / (bounds[2] - bounds[0])
+        sy = size / (bounds[3] - bounds[1])
+        drawing = Drawing(size, size, transform=[sx, 0, 0, sy, 0, 0])
+        drawing.add(qr_widget)
+        qr_y = y + 8 * mm
+        renderPDF.draw(drawing, c, x + (w - size) / 2, qr_y)
+
+        barcode_value = str(product.get("barcode") or product.get("sku") or product.get("id") or "").strip()
+        if barcode_value:
+            barcode = code128.Code128(barcode_value, barHeight=5 * mm, barWidth=0.35)
+            barcode_x = x + (w - barcode.width) / 2
+            barcode_y = y + 2 * mm
+            barcode.drawOn(c, barcode_x, barcode_y)
+            c.setFont("Helvetica", 6)
+            c.drawCentredString(x + w / 2, y + 1.2 * mm, barcode_value[:36])
+
+    def _generate_qrcode_labels_pdf(self, products: list[dict], output_file: str) -> str:
+        c = canvas.Canvas(output_file, pagesize=A4)
+        page_w, page_h = A4
+        label_w = 50 * mm
+        label_h = 35 * mm
+        margin_x = 10 * mm
+        margin_y = 10 * mm
+        gap_x = 5 * mm
+        gap_y = 5 * mm
+        cols = int((page_w - 2 * margin_x + gap_x) // (label_w + gap_x))
+        rows = int((page_h - 2 * margin_y + gap_y) // (label_h + gap_y))
+
+        per_page = max(cols * rows, 1)
+        for idx, p in enumerate(products):
+            pos = idx % per_page
+            col = pos % cols
+            row = pos // cols
+            x = margin_x + col * (label_w + gap_x)
+            y = page_h - margin_y - (row + 1) * label_h - row * gap_y
+            self._draw_label(c, x, y, label_w, label_h, p)
+            if (idx + 1) % per_page == 0 and (idx + 1) < len(products):
+                c.showPage()
+        c.save()
+        return str(Path(output_file).resolve())
+
+    def print_qrcode_label_selected(self):
+        product = self._selected_product()
+        if not product:
+            QMessageBox.warning(self, "Atenção", "Selecione um item na tabela para imprimir etiqueta QR.")
+            return
+        default_name = f"Etiqueta_QR_{(product.get('sku') or 'produto')}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+        output, _ = QFileDialog.getSaveFileName(self, "Salvar etiqueta QR", default_name, "PDF (*.pdf)")
+        if not output:
+            return
+        try:
+            path = self._generate_qrcode_labels_pdf([product], output)
+            QMessageBox.information(self, "Etiqueta gerada", f"PDF gerado:\n{path}")
+        except Exception as e:
+            QMessageBox.critical(self, "Erro", f"Falha ao gerar etiqueta QR:\n{e}")
+
+    def print_qrcode_label_all(self):
+        if not self._products:
+            QMessageBox.warning(self, "Atenção", "Não há produtos para gerar etiquetas.")
+            return
+        default_name = f"Etiquetas_QR_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+        output, _ = QFileDialog.getSaveFileName(self, "Salvar etiquetas QR", default_name, "PDF (*.pdf)")
+        if not output:
+            return
+        try:
+            path = self._generate_qrcode_labels_pdf(self._products, output)
+            QMessageBox.information(self, "Etiquetas geradas", f"PDF gerado:\n{path}")
+        except Exception as e:
+            QMessageBox.critical(self, "Erro", f"Falha ao gerar etiquetas QR:\n{e}")

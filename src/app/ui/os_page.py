@@ -7,11 +7,15 @@ from PySide6.QtCore import Qt
 # Mantendo sua importação de PDF caso queira usar depois
 from app.utils.pdf_generator import gerar_pdf_os
 import os
+import sqlite3
+from app.core.config import settings
 
 class OSPage(QWidget):
-    def __init__(self, bus=None):
+    def __init__(self, bus=None, go_home_callback=None):
         super().__init__()
         self.bus = bus
+        self.go_home_callback = go_home_callback
+        self._db_path = settings.db_file_path
         self.init_ui()
     
     def init_ui(self):
@@ -27,10 +31,14 @@ class OSPage(QWidget):
         btn_new_os = QPushButton("+ Nova OS")
         btn_new_os.setStyleSheet("background-color: #3498db; color: white; font-weight: bold; padding: 10px 20px; border-radius: 5px;")
         btn_new_os.clicked.connect(self.handle_new_os) # Conectado
+        btn_home = QPushButton("🏠 Voltar para Home")
+        btn_home.setStyleSheet("background-color: #34495e; color: white; font-weight: bold; padding: 10px 20px; border-radius: 5px;")
+        btn_home.clicked.connect(self.go_home)
         
         header_lay.addWidget(title)
         header_lay.addStretch()
         header_lay.addWidget(btn_new_os)
+        header_lay.addWidget(btn_home)
         layout.addLayout(header_lay)
 
         # --- GRID DE ORDENS ---
@@ -69,10 +77,73 @@ class OSPage(QWidget):
         detail_lay.addLayout(status_lay)
         layout.addWidget(detail_box)
 
-        # Dados iniciais de exemplo
-        self.add_os_row("001/2026", "Kevin Bertolini", "Bicicleta Caloi Aro 29", "Em Manutenção", "R$ 150,00", "Freio ruim e marcha escapando.")
+        self._load_linked_orders_as_os()
 
-    def add_os_row(self, num, cliente, equip, status, total, desc=""):
+    def _connect(self):
+        return sqlite3.connect(self._db_path)
+
+    def _load_linked_orders_as_os(self):
+        self.table_os.setRowCount(0)
+        try:
+            conn = self._connect()
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS orders (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    order_number TEXT NOT NULL UNIQUE,
+                    customer_name TEXT NOT NULL,
+                    order_date TEXT NOT NULL,
+                    total_value TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    item_type TEXT,
+                    item_description TEXT,
+                    vehicle_info TEXT,
+                    phone_info TEXT,
+                    photo_path TEXT,
+                    os_number TEXT
+                )
+                """
+            )
+            rows = conn.execute(
+                """
+                SELECT os_number, customer_name, item_type, item_description, status, total_value, photo_path, vehicle_info, phone_info
+                FROM orders
+                WHERE os_number IS NOT NULL AND TRIM(os_number) <> ''
+                ORDER BY id DESC
+                """
+            ).fetchall()
+            conn.close()
+
+            if not rows:
+                self.add_os_row("001/2026", "Sem vínculo", "Item não informado", "Aguardando Início", "R$ 0,00", "Nenhuma OS vinda de pedidos ainda.")
+                return
+
+            status_map = {
+                "Aguardando pagamento": "Aguardando Início",
+                "Em separação": "Em Manutenção",
+                "Em transporte": "Aguardando Peças",
+                "Entregue ao cliente": "Entregue",
+            }
+            for os_number, customer, item_type, item_desc, order_status, total_value, photo_path, vehicle_info, phone_info in rows:
+                desc = item_desc or "Sem descrição"
+                os_status = status_map.get(order_status, "Aguardando Início")
+                equip = f"{item_type or 'Item'}"
+                self.add_os_row(
+                    str(os_number),
+                    str(customer),
+                    equip,
+                    os_status,
+                    str(total_value),
+                    desc,
+                    str(photo_path or ""),
+                    str(vehicle_info or ""),
+                    str(phone_info or ""),
+                )
+        except Exception:
+            # fallback visual para não quebrar a tela
+            self.add_os_row("001/2026", "Sem vínculo", "Item não informado", "Aguardando Início", "R$ 0,00", "Falha ao carregar vínculos com pedidos.")
+
+    def add_os_row(self, num, cliente, equip, status, total, desc="", photo_path="", vehicle_info="", phone_info=""):
         row = self.table_os.rowCount()
         self.table_os.insertRow(row)
         self.table_os.setItem(row, 0, QTableWidgetItem(num))
@@ -80,8 +151,16 @@ class OSPage(QWidget):
         self.table_os.setItem(row, 2, QTableWidgetItem(equip))
         self.table_os.setItem(row, 3, QTableWidgetItem(status))
         self.table_os.setItem(row, 4, QTableWidgetItem(total))
-        # Guardamos a descrição escondida no item 0 para recuperar depois
-        self.table_os.item(row, 0).setData(Qt.UserRole, desc)
+        # Guardamos metadados escondidos no item 0 para recuperar depois
+        self.table_os.item(row, 0).setData(
+            Qt.UserRole,
+            {
+                "descricao": desc,
+                "photo_path": photo_path,
+                "vehicle_info": vehicle_info,
+                "phone_info": phone_info,
+            },
+        )
 
     def handle_new_os(self):
         # Criação rápida via Dialogs
@@ -93,13 +172,18 @@ class OSPage(QWidget):
                 self.add_os_row(num, cliente, equip, "Aguardando Início", "R$ 0,00", "Defeito a avaliar")
                 QMessageBox.information(self, "Sucesso", f"OS {num} aberta com sucesso!")
 
+    def go_home(self):
+        if callable(self.go_home_callback):
+            self.go_home_callback()
+
     def populate_details(self):
         """Preenche o formulário de baixo quando clica na tabela"""
         rows = self.table_os.selectionModel().selectedRows()
         if rows:
             row = rows[0].row()
             status = self.table_os.item(row, 3).text()
-            desc = self.table_os.item(row, 0).data(Qt.UserRole)
+            meta = self.table_os.item(row, 0).data(Qt.UserRole) or {}
+            desc = meta.get("descricao", "")
             
             self.txt_problem.setPlainText(desc)
             index = self.combo_status.findText(status)
@@ -114,13 +198,17 @@ class OSPage(QWidget):
             
         row = rows[0].row()
         # Coleta dados da linha selecionada
+        meta = self.table_os.item(row, 0).data(Qt.UserRole) or {}
         dados = {
             "numero": self.table_os.item(row, 0).text(),
             "cliente": self.table_os.item(row, 1).text(),
             "equipamento": self.table_os.item(row, 2).text(),
             "status": self.table_os.item(row, 3).text(),
             "total": self.table_os.item(row, 4).text(),
-            "descricao": self.txt_problem.toPlainText()
+            "descricao": self.txt_problem.toPlainText(),
+            "photo_path": meta.get("photo_path", ""),
+            "vehicle_info": meta.get("vehicle_info", ""),
+            "phone_info": meta.get("phone_info", ""),
         }
 
         try:

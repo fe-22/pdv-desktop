@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QCursor
+from app.core.config import settings
 
 class MasterDashboardPage(QWidget):
     def __init__(self, main_window):
@@ -26,7 +27,7 @@ class MasterDashboardPage(QWidget):
         header.setStyleSheet("background-color: #8e44ad; border-radius: 10px;")
         header.setFixedHeight(70)
         h_lay = QHBoxLayout(header)
-        lbl = QLabel("🛸 BERTOLINI COMMAND CENTER - SaaS v5.0")
+        lbl = QLabel("🛸 FTHEC COMMAND CENTER - SaaS v5.0")
         lbl.setStyleSheet("color: white; font-size: 20px; font-weight: bold;")
         h_lay.addWidget(lbl)
         
@@ -63,7 +64,7 @@ class MasterDashboardPage(QWidget):
     def load_clients(self):
         self.table.setRowCount(0)
         try:
-            conn = sqlite3.connect("test.db")
+            conn = sqlite3.connect(settings.db_file_path)
             cursor = conn.cursor()
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS clients (
@@ -102,7 +103,7 @@ class MasterDashboardPage(QWidget):
 
     def toggle_status(self, uid, current):
         new_s = "Bloqueado" if current == "Ativo" else "Ativo"
-        conn = sqlite3.connect("test.db")
+        conn = sqlite3.connect(settings.db_file_path)
         cursor = conn.cursor()
         cursor.execute("UPDATE clients SET status = ? WHERE id = ?", (new_s, uid))
         conn.commit(); conn.close(); self.load_clients()
@@ -115,7 +116,7 @@ class RegisterDialog(QDialog):
     def __init__(self, client_id=None, parent=None):
         super().__init__(parent)
         self.client_id = client_id # Se tiver ID, estamos EDITANDO
-        self.setWindowTitle("🛸 Bertolini Command Center - Cadastro SaaS")
+        self.setWindowTitle("🛸 FTHEC Command Center - Cadastro SaaS")
         self.setFixedSize(600, 750)
         self.init_ui()
         if client_id: self.load_data()
@@ -192,7 +193,7 @@ class RegisterDialog(QDialog):
 
     def load_data(self):
         """Busca os dados do cliente para preencher os campos na edição"""
-        conn = sqlite3.connect("test.db")
+        conn = sqlite3.connect(settings.db_file_path)
         cursor = conn.cursor()
         cursor.execute("SELECT * FROM clients WHERE id=?", (self.client_id,))
         c = cursor.fetchone()
@@ -209,25 +210,59 @@ class RegisterDialog(QDialog):
 
     def save(self):
         """Salva: Faz UPDATE se for edição, INSERT se for novo"""
-        dados = [self.f[k].text() for k in ["razao", "cnpj", "cep", "end", "user", "pwd"]]
+        dados = [self.f[k].text().strip() for k in ["razao", "cnpj", "cep", "end", "user", "pwd"]]
         perfil = self.combo_perfil.currentText()
+        razao, cnpj, cep, endereco, login, password = dados
+
+        if not razao:
+            QMessageBox.warning(self, "Validação", "Informe a Razão Social.")
+            return
+        if not login:
+            QMessageBox.warning(self, "Validação", "Informe o Login do Dono.")
+            return
+        if not password:
+            QMessageBox.warning(self, "Validação", "Informe a Senha do Dono.")
+            return
         
-        conn = sqlite3.connect("test.db")
+        conn = sqlite3.connect(settings.db_file_path)
         cursor = conn.cursor()
         
         if self.client_id: # MODO EDIÇÃO
+            row = cursor.execute(
+                "SELECT id FROM clients WHERE login = ? AND id <> ?",
+                (login, self.client_id),
+            ).fetchone()
+            if row:
+                conn.close()
+                QMessageBox.warning(self, "Validação", "Este login já está em uso por outra empresa.")
+                return
             cursor.execute("""
                 UPDATE clients SET razao_social=?, cnpj=?, cep=?, endereco=?, login=?, password=?, business_type=? 
                 WHERE id=?
             """, (*dados, perfil, self.client_id))
             msg = "Empresa atualizada com sucesso!"
         else: # MODO NOVO CADASTRO
-            exp = (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d")
+            row = cursor.execute(
+                "SELECT id FROM clients WHERE login = ?",
+                (login,),
+            ).fetchone()
+            if row:
+                conn.close()
+                QMessageBox.warning(self, "Validação", "Login já cadastrado. Use outro login.")
+                return
+
+            plano = self.combo_plano.currentText()
+            days = 30
+            if "365" in plano:
+                days = 365
+            elif "7" in plano:
+                days = 7
+            exp = (datetime.now() + timedelta(days=days)).strftime("%Y-%m-%d")
             lic = str(uuid.uuid4()).upper()[:16]
             cursor.execute("""
-                INSERT INTO clients (razao_social, cnpj, cep, endereco, login, password, business_type, expiry_date, license_key)
-                VALUES (?,?,?,?,?,?,?,?,?)
-            """, (*dados, perfil, exp, lic))
+                INSERT INTO clients (razao_social, cnpj, cep, endereco, login, password, business_type, expiry_date, license_key, status)
+                VALUES (?,?,?,?,?,?,?,?,?,?)
+            """, (*dados, perfil, exp, lic, "Ativo"))
             msg = f"Licença Ativada! Chave: {lic}"
             
         conn.commit()

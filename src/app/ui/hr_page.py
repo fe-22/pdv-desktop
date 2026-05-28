@@ -40,7 +40,7 @@ class HRPage(QWidget):
         perf_lay.addWidget(self.table_ranking)
         
         # Mock de dados originais
-        self.add_ranking_data("Kevin Bertolini", "R$ 15.400,00", "R$ 770,00")
+        self.add_ranking_data("Kevin FTHEC", "R$ 15.400,00", "R$ 770,00")
         self.add_ranking_data("Vendedor Loja 01", "R$ 8.200,00", "R$ 164,00")
 
         # --- ABA 2: PONTO ELETRÔNICO (CRACHÁ) ---
@@ -88,7 +88,7 @@ class HRPage(QWidget):
         codigo = self.badge_input.text().strip()
         if not codigo: return
         
-        nome = "Kevin Bertolini" if "001" in codigo else f"ID: {codigo}"
+        nome = "Kevin FTHEC" if "001" in codigo else f"ID: {codigo}"
         agora = QDateTime.currentDateTime().toString("dd/MM/yyyy HH:mm:ss")
         
         row = self.table_ponto.rowCount()

@@ -1,149 +1,178 @@
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, 
-    QPushButton, QTableWidget, QTableWidgetItem, QHeaderView, QFrame, QMessageBox,
-    QGroupBox, QFormLayout
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame, QGridLayout,
+    QTableWidget, QTableWidgetItem, QHeaderView, QDialog, QFormLayout, QLineEdit,
+    QComboBox, QDialogButtonBox, QMessageBox, QScrollArea
 )
 from PySide6.QtCore import Qt, QDate
-from PySide6.QtGui import QColor, QIcon
-import os
 
-# Tenta importar o motor de PDF do seu Utils
-try:
-    from app.utils.pdf_generator import PDFGenerator
-except ImportError:
-    PDFGenerator = None
 
 class QualityPage(QWidget):
+    """Mantém o nome da classe para compatibilidade, mas agora é Contas a Pagar/Receber."""
     def __init__(self, bus=None):
         super().__init__()
         self.bus = bus
         self.init_ui()
 
     def init_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(30, 30, 30, 30)
-        layout.setSpacing(20)
-        
-        # --- CABEÇALHO ---
-        header = QFrame()
-        header.setStyleSheet("background-color: #16a085; border-radius: 8px; padding: 15px;")
-        h_lay = QHBoxLayout(header)
-        
-        lbl_icon = QLabel("🧪")
-        lbl_icon.setStyleSheet("font-size: 30px;")
-        
-        lbl_title = QLabel("LIMS - GESTÃO DE QUALIDADE & LAUDOS TÉCNICOS")
-        lbl_title.setStyleSheet("color: white; font-weight: bold; font-size: 20px;")
-        
-        h_lay.addWidget(lbl_icon)
-        h_lay.addWidget(lbl_title)
-        h_lay.addStretch()
+        root_layout = QVBoxLayout(self)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(10)
+
+        header = QLabel("FINANCEIRO OPERACIONAL - CONTAS A PAGAR E RECEBER")
+        header.setStyleSheet("font-size: 20px; font-weight: bold; color: #22c55e;")
         layout.addWidget(header)
 
-        # --- FORMULÁRIO DE ANÁLISE ---
-        group_ana = QGroupBox("Nova Análise Laboratorial")
-        group_ana.setStyleSheet("QGroupBox { font-weight: bold; border: 1px solid #aaa; margin-top: 10px; }")
-        grid_ana = QFormLayout(group_ana)
-        
-        self.inp_lote = QLineEdit()
-        self.inp_lote.setPlaceholderText("Ex: LOTE-2026-AB")
-        
-        self.inp_produto = QLineEdit()
-        self.inp_produto.setPlaceholderText("Ex: Álcool Etílico Hidratado / Polímero PET")
-        
-        # Campos Específicos (Química)
-        self.inp_param1 = QLineEdit() # Ex: Brix / pH
-        self.inp_param1.setPlaceholderText("Parâmetro 1 (Ex: pH 7.0)")
-        
-        self.inp_param2 = QLineEdit() # Ex: Pol / Densidade
-        self.inp_param2.setPlaceholderText("Parâmetro 2 (Ex: Densidade 0.8)")
-        
-        btn_run = QPushButton("🔬 Executar Análise e Gerar Laudo")
-        btn_run.setFixedHeight(45)
-        btn_run.setCursor(Qt.PointingHandCursor)
-        btn_run.setStyleSheet("background-color: #2ecc71; color: white; font-weight: bold; font-size: 14px;")
-        btn_run.clicked.connect(self.run_analysis)
-        
-        grid_ana.addRow("Lote / Amostra:", self.inp_lote)
-        grid_ana.addRow("Produto:", self.inp_produto)
-        grid_ana.addRow("Resultado 1:", self.inp_param1)
-        grid_ana.addRow("Resultado 2:", self.inp_param2)
-        grid_ana.addRow(btn_run)
-        
-        layout.addWidget(group_ana)
+        action_row = QHBoxLayout()
+        btn_payable = self.make_action_btn("Nova Conta a Pagar")
+        btn_payable.clicked.connect(self.open_payable_dialog)
+        action_row.addWidget(btn_payable)
+        btn_receivable = self.make_action_btn("Nova Conta a Receber")
+        btn_receivable.clicked.connect(self.open_receivable_dialog)
+        action_row.addWidget(btn_receivable)
+        action_row.addStretch()
+        layout.addLayout(action_row)
 
-        # --- TABELA DE HISTÓRICO ---
-        lbl_hist = QLabel("📋 Histórico de Certificados Emitidos")
-        lbl_hist.setStyleSheet("font-size: 16px; font-weight: bold; color: #34495e; margin-top: 10px;")
-        layout.addWidget(lbl_hist)
-        
-        self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels(["Data", "Lote", "Produto", "Resultado", "Status", "Ação"])
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.table.setAlternatingRowColors(True)
-        layout.addWidget(self.table)
+        kpi_grid = QGridLayout()
+        kpi_grid.setSpacing(8)
+        kpi_grid.addWidget(self.make_kpi_card("Pagar Hoje", "R$ 12.480,00", "#ef4444"), 0, 0)
+        kpi_grid.addWidget(self.make_kpi_card("Receber Hoje", "R$ 18.950,00", "#22c55e"), 0, 1)
+        kpi_grid.addWidget(self.make_kpi_card("Pagar Vencidas", "R$ 3.200,00", "#f59e0b"), 1, 0)
+        kpi_grid.addWidget(self.make_kpi_card("Saldo Previsto", "R$ 41.730,00", "#0ea5e9"), 1, 1)
+        layout.addLayout(kpi_grid)
 
-    def run_analysis(self):
-        lote = self.inp_lote.text()
-        prod = self.inp_produto.text()
-        p1 = self.inp_param1.text()
-        
-        if not lote or not p1:
-            QMessageBox.warning(self, "Erro", "Preencha os dados da análise.")
+        layout.addWidget(self.make_payable_table())
+        layout.addWidget(self.make_receivable_table())
+        layout.addStretch()
+
+        scroll.setWidget(content)
+        root_layout.addWidget(scroll)
+
+    def make_action_btn(self, text):
+        btn = QPushButton(text)
+        btn.setCursor(Qt.PointingHandCursor)
+        btn.setStyleSheet(
+            "background-color: #0f766e; color: white; font-weight: bold; "
+            "border: 1px solid #115e59; border-radius: 6px; padding: 8px 12px;"
+        )
+        return btn
+
+    def make_kpi_card(self, title, value, color):
+        frame = QFrame()
+        frame.setMinimumHeight(120)
+        frame.setStyleSheet(
+            f"background-color: #1f2937; border-left: 5px solid {color}; "
+            "border-radius: 6px;"
+        )
+        lay = QVBoxLayout(frame)
+        lay.setContentsMargins(14, 12, 14, 12)
+        lay.setSpacing(6)
+        lbl_title = QLabel(title)
+        lbl_title.setStyleSheet("font-size: 12px; color: #9ca3af;")
+        lbl_value = QLabel(value)
+        lbl_value.setStyleSheet("font-size: 24px; font-weight: bold; color: #f9fafb;")
+        lbl_value.setMinimumHeight(34)
+        lbl_value.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        lay.addWidget(lbl_title)
+        lay.addWidget(lbl_value)
+        return frame
+
+    def make_payable_table(self):
+        frame = QFrame()
+        frame.setStyleSheet("background-color: #1f2937; border-radius: 6px;")
+        lay = QVBoxLayout(frame)
+        lay.addWidget(QLabel("Contas a Pagar"))
+        table = QTableWidget(0, 6)
+        self.payable_table = table
+        table.setMinimumHeight(220)
+        table.setHorizontalHeaderLabels(["Vencimento", "Fornecedor", "Categoria", "Valor", "Status", "Obs."])
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.append_row(table, ["2026-05-23", "Posto BR Centro", "Combustível", "R$ 2.940,00", "Aberta", "Frota"])
+        self.append_row(table, ["2026-05-25", "Auto Peças Alfa", "Manutenção", "R$ 1.280,00", "Aberta", "Freios"])
+        lay.addWidget(table)
+        return frame
+
+    def make_receivable_table(self):
+        frame = QFrame()
+        frame.setStyleSheet("background-color: #1f2937; border-radius: 6px;")
+        lay = QVBoxLayout(frame)
+        lay.addWidget(QLabel("Contas a Receber"))
+        table = QTableWidget(0, 6)
+        self.receivable_table = table
+        table.setMinimumHeight(220)
+        table.setHorizontalHeaderLabels(["Vencimento", "Cliente", "Categoria", "Valor", "Status", "Obs."])
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.append_row(table, ["2026-05-24", "Cliente ACME", "Serviço", "R$ 8.500,00", "Em aberto", "Contrato mensal"])
+        self.append_row(table, ["2026-05-30", "Cliente Beta", "Entrega", "R$ 4.920,00", "Em aberto", "Rota interior"])
+        lay.addWidget(table)
+        return frame
+
+    def open_payable_dialog(self):
+        self.open_financial_dialog(kind="pagar")
+
+    def open_receivable_dialog(self):
+        self.open_financial_dialog(kind="receber")
+
+    def open_financial_dialog(self, kind):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Nova Conta a Pagar" if kind == "pagar" else "Nova Conta a Receber")
+        form = QFormLayout(dialog)
+
+        inp_due = QLineEdit(QDate.currentDate().toString("yyyy-MM-dd"))
+        inp_party = QLineEdit()
+        inp_category = QComboBox()
+        inp_category.setEditable(True)
+        inp_category.addItems(["Combustível", "Manutenção", "Imposto", "Serviço", "Entrega", "Outros"])
+        inp_value = QLineEdit()
+        inp_status = QComboBox()
+        inp_status.addItems(["Aberta", "Em aberto", "Paga", "Recebida", "Atrasada"])
+        inp_obs = QLineEdit()
+
+        form.addRow("Vencimento:", inp_due)
+        form.addRow("Fornecedor/Cliente:", inp_party)
+        form.addRow("Categoria:", inp_category)
+        form.addRow("Valor:", inp_value)
+        form.addRow("Status:", inp_status)
+        form.addRow("Observação:", inp_obs)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+
+        if dialog.exec() != QDialog.Accepted:
             return
-            
-        # Lógica de Aprovação (Simulação Inteligente)
-        try:
-            val = float(p1.replace(',', '.'))
-            # Exemplo: Se for pH, tem que ser entre 6 e 8
-            status = "APROVADO" if 6.0 <= val <= 8.0 else "REPROVADO"
-            color = "green" if status == "APROVADO" else "red"
-        except:
-            status = "EM ANÁLISE"
-            color = "blue"
 
-        # Adiciona na Tabela
-        row = self.table.rowCount()
-        self.table.insertRow(row)
-        self.table.setItem(row, 0, QTableWidgetItem(QDate.currentDate().toString("dd/MM/yyyy")))
-        self.table.setItem(row, 1, QTableWidgetItem(lote))
-        self.table.setItem(row, 2, QTableWidgetItem(prod))
-        self.table.setItem(row, 3, QTableWidgetItem(p1))
-        
-        item_status = QTableWidgetItem(status)
-        item_status.setForeground(QColor(color))
-        item_status.setFont(self.font()) # Negrito
-        self.table.setItem(row, 4, item_status)
-        
-        # Botão PDF
-        btn_pdf = QPushButton("📄 PDF")
-        btn_pdf.setStyleSheet("background-color: #e67e22; color: white; font-weight: bold;")
-        btn_pdf.clicked.connect(lambda: self.generate_pdf(lote, status))
-        
-        container = QWidget()
-        lay = QHBoxLayout(container); lay.setContentsMargins(2,2,2,2)
-        lay.addWidget(btn_pdf)
-        self.table.setCellWidget(row, 5, container)
-        
-        QMessageBox.information(self, "Concluído", f"Lote {lote} processado com status: {status}")
+        party = inp_party.text().strip()
+        value = inp_value.text().strip()
+        if not party or not value:
+            QMessageBox.warning(self, "Dados obrigatórios", "Informe parceiro e valor.")
+            return
 
-    def generate_pdf(self, lote, status):
-        """Chama o motor de PDF para criar o documento oficial"""
-        if PDFGenerator:
-            try:
-                # Dados para o laudo
-                empresa = {"razao_social": "BERTOLINI INDUSTRIAL SOLUTIONS"}
-                lote_info = {"produto": self.inp_produto.text(), "lote_num": lote}
-                resultados = [{
-                    'param': 'Análise Principal',
-                    'medido': self.inp_param1.text(),
-                    'spec': '6.0 - 8.0',
-                    'status': status
-                }]
-                
-                path = PDFGenerator.gerar_certificado_qualidade(empresa, lote_info, resultados)
-                os.startfile(os.path.abspath(path)) # Abre o PDF na tela
-            except Exception as e:
-                QMessageBox.critical(self, "Erro PDF", f"Falha ao gerar: {e}")
-        else:
-            QMessageBox.warning(self, "Aviso", "Módulo PDFGenerator não encontrado. Instale a biblioteca reportlab.")
+        row = [
+            inp_due.text().strip() or "-",
+            party,
+            inp_category.currentText().strip() or "-",
+            f"R$ {value}" if not value.startswith("R$") else value,
+            inp_status.currentText(),
+            inp_obs.text().strip() or "-",
+        ]
+        target = self.payable_table if kind == "pagar" else self.receivable_table
+        self.append_row(target, row)
+
+    @staticmethod
+    def append_row(table, values):
+        row = table.rowCount()
+        table.insertRow(row)
+        for col, value in enumerate(values):
+            table.setItem(row, col, QTableWidgetItem(str(value)))

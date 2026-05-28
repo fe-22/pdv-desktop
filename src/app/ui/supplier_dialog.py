@@ -39,7 +39,7 @@ class SupplierDialog(QDialog):
         btns_layout = QHBoxLayout()
         btn_ok = QPushButton("Salvar")
         btn_ok.setMinimumHeight(35)
-        # Verde padrão Bertolini para ações positivas
+        # Verde padrão FTHEC para ações positivas
         btn_ok.setStyleSheet("background-color: #27ae60; color: white; font-weight: bold;")
         
         btn_cancel = QPushButton("Cancelar")

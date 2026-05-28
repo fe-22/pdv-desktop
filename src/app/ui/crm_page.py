@@ -9,6 +9,7 @@ import sqlite3
 import re
 import os
 from datetime import datetime, timedelta
+from app.core.config import settings
 
 class CRMPage(QWidget):
     def __init__(self, bus=None):
@@ -25,7 +26,7 @@ class CRMPage(QWidget):
 
     def check_database(self):
         """Cria a tabela de agendamentos se não existir"""
-        conn = sqlite3.connect("test.db")
+        conn = sqlite3.connect(settings.db_file_path)
         cursor = conn.cursor()
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS appointments (
@@ -136,7 +137,7 @@ class CRMPage(QWidget):
         
         self.table_agenda.setRowCount(0)
         try:
-            conn = sqlite3.connect("test.db")
+            conn = sqlite3.connect(settings.db_file_path)
             cursor = conn.cursor()
             cursor.execute("SELECT time_str, client_name, service, phone, id FROM appointments WHERE date_str = ? ORDER BY time_str", (selected_date,))
             rows = cursor.fetchall()
@@ -193,7 +194,7 @@ class CRMPage(QWidget):
             return
             
         try:
-            conn = sqlite3.connect("test.db")
+            conn = sqlite3.connect(settings.db_file_path)
             cursor = conn.cursor()
             cursor.execute("""
                 INSERT INTO appointments (client_name, service, phone, date_str, time_str)
@@ -220,7 +221,7 @@ class CRMPage(QWidget):
         cliente = self.table_agenda.item(row, 1).text()
         
         if QMessageBox.question(self, "Excluir", f"Cancelar horário de {cliente}?", QMessageBox.Yes|QMessageBox.No) == QMessageBox.Yes:
-            conn = sqlite3.connect("test.db")
+            conn = sqlite3.connect(settings.db_file_path)
             cursor = conn.cursor()
             cursor.execute("DELETE FROM appointments WHERE id = ?", (app_id,))
             conn.commit()
@@ -272,7 +273,7 @@ class CRMPage(QWidget):
     def verificar_agendamentos_proximos(self):
         """Roda a cada 1 min para ver se tem alguém chegando"""
         try:
-            conn = sqlite3.connect("test.db")
+            conn = sqlite3.connect(settings.db_file_path)
             cursor = conn.cursor()
             
             hoje = datetime.now().strftime("%Y-%m-%d")

@@ -1,170 +1,165 @@
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, 
-    QTableWidget, QTableWidgetItem, QHeaderView, QFrame, 
-    QTabWidget, QDateEdit, QGroupBox, QAbstractItemView, QMessageBox
+    QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
+    QTableWidget, QTableWidgetItem, QHeaderView, QFrame,
+    QTabWidget, QMessageBox
 )
-from PySide6.QtCore import Qt, QDate
-from PySide6.QtGui import QColor
-import os
+from PySide6.QtCore import Qt
 
-# --- Importações do Sistema ---
-from app.ui.manual_purchase_page import ManualPurchasePage 
-# Tenta importar o gerador de PDF com segurança
-try:
-    from app.utils.pdf_generator import PDFGenerator
-except ImportError:
-    PDFGenerator = None
-
+from app.clients.api_client import ApiClient
 class FinancePage(QWidget):
-    def __init__(self, bus=None):
+    """Tela ajustada para Entrada de Produto + Gestão de Estoque + Giro de Vendas."""
+
+    def __init__(self, api_base_url: str, bus=None):
         super().__init__()
         self.bus = bus
+        self.client = ApiClient(api_base_url)
         self.init_ui()
+        self.connect_events()
+        self.refresh_all()
 
     def init_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(30, 30, 30, 30)
-        layout.setSpacing(20)
+        layout.setContentsMargins(24, 24, 24, 24)
+        layout.setSpacing(14)
 
-        # --- RESUMO RÁPIDO (CARDS) ---
-        summary_layout = QHBoxLayout()
-        self.card_in = self.create_summary_card("A Receber (Vendas)", "R$ 0,00", "#27ae60")
-        self.card_out = self.create_summary_card("A Pagar (Despesas)", "R$ 0,00", "#e74c3c")
-        self.card_balance = self.create_summary_card("Saldo Previsto", "R$ 0,00", "#2c3e50")
-        
-        summary_layout.addWidget(self.card_in)
-        summary_layout.addWidget(self.card_out)
-        summary_layout.addWidget(self.card_balance)
-        layout.addLayout(summary_layout)
+        header_row = QHBoxLayout()
+        title = QLabel("ESTOQUE OPERACIONAL - ENTRADA E GIRO DE PRODUTOS")
+        title.setStyleSheet("font-size: 20px; font-weight: bold; color: #22c55e;")
+        header_row.addWidget(title)
+        header_row.addStretch()
+        self.btn_refresh = QPushButton("Atualizar")
+        self.btn_refresh.clicked.connect(self.refresh_all)
+        header_row.addWidget(self.btn_refresh)
+        layout.addLayout(header_row)
 
-        # --- ABAS: PAGAR / RECEBER / DRE ---
+        kpi_row = QHBoxLayout()
+        self.card_total_products = self.create_card("Produtos Cadastrados", "0", "#3b82f6")
+        self.card_total_stock = self.create_card("Itens em Estoque", "0", "#22c55e")
+        self.card_low_stock = self.create_card("Produtos em Alerta", "0", "#ef4444")
+        kpi_row.addWidget(self.card_total_products, 1)
+        kpi_row.addWidget(self.card_total_stock, 1)
+        kpi_row.addWidget(self.card_low_stock, 1)
+        layout.addLayout(kpi_row)
+
+        tools = QHBoxLayout()
+        self.btn_open_entry = QPushButton("Ir para Entrada de Produto")
+        self.btn_open_entry.clicked.connect(self.open_entry_page)
+        tools.addWidget(self.btn_open_entry)
+        tools.addStretch()
+        layout.addLayout(tools)
+
         self.tabs = QTabWidget()
-        
-        self.tab_payable = QWidget()
-        self.setup_payable_tab()
-        
-        self.tab_receivable = QWidget()
-        self.setup_receivable_tab()
-
-        self.tab_dre = QWidget()
-        self.setup_dre_tab()
-
-        self.tabs.addTab(self.tab_payable, "📉 Contas a Pagar (Despesas)")
-        self.tabs.addTab(self.tab_receivable, "📈 Contas a Receber (Vendas)")
-        self.tabs.addTab(self.tab_dre, "📊 Demonstrativo (DRE)")
-
+        self.tab_rotation = QWidget()
+        self.setup_rotation_tab()
+        self.tabs.addTab(self.tab_rotation, "📈 Dashboard de Giro")
         layout.addWidget(self.tabs)
 
-    def create_summary_card(self, title, value, color):
+    def connect_events(self):
+        if not self.bus:
+            return
+        if hasattr(self.bus, "stock_changed"):
+            self.bus.stock_changed.connect(self.refresh_all)
+        if hasattr(self.bus, "products_changed"):
+            self.bus.products_changed.connect(self.refresh_all)
+
+    def create_card(self, title, value, color):
         card = QFrame()
-        card.setStyleSheet(f"background-color: white; border-radius: 10px; border-left: 5px solid {color};")
-        card.setMinimumHeight(100)
+        card.setMinimumHeight(96)
+        card.setStyleSheet(
+            f"background-color: #ffffff; border-radius: 8px; border-left: 5px solid {color};"
+        )
         lay = QVBoxLayout(card)
-        
+        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setSpacing(4)
         lbl_title = QLabel(title)
-        lbl_title.setStyleSheet("color: #7f8c8d; font-size: 13px; font-weight: bold; border: none;")
-        
+        lbl_title.setStyleSheet("color: #6b7280; font-size: 12px; font-weight: bold;")
         lbl_value = QLabel(value)
-        lbl_value.setStyleSheet(f"color: {color}; font-size: 24px; font-weight: 900; border: none;")
-        
+        lbl_value.setObjectName("CardValue")
+        lbl_value.setStyleSheet(f"color: {color}; font-size: 22px; font-weight: 900;")
         lay.addWidget(lbl_title)
         lay.addWidget(lbl_value)
         return card
 
-    def setup_payable_tab(self):
-        lay = QVBoxLayout(self.tab_payable)
-        tools = QHBoxLayout()
-        
-        btn_new = QPushButton("+ Nova Despesa Manual")
-        btn_new.setStyleSheet("background-color: #c0392b; color: white; padding: 10px; font-weight: bold; border-radius: 5px;")
-        btn_new.clicked.connect(self.open_manual_expense)
-        
-        tools.addWidget(btn_new)
-        tools.addStretch()
-        lay.addLayout(tools)
+    def setup_rotation_tab(self):
+        lay = QVBoxLayout(self.tab_rotation)
+        lay.setSpacing(10)
 
-        self.table_payable = QTableWidget(0, 5)
-        self.table_payable.setHorizontalHeaderLabels(["Vencimento", "Descrição", "Fornecedor", "Valor", "Status"])
-        self.table_payable.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        lay.addWidget(self.table_payable)
+        lbl_info = QLabel("Análise dos últimos 30 dias")
+        lbl_info.setStyleSheet("color: #6b7280; font-weight: bold;")
+        lay.addWidget(lbl_info)
 
-    def setup_receivable_tab(self):
-        lay = QVBoxLayout(self.tab_receivable)
-        self.table_receivable = QTableWidget(0, 5)
-        self.table_receivable.setHorizontalHeaderLabels(["Data", "Cliente", "Forma Pagto", "Valor", "Status"])
-        self.table_receivable.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        lay.addWidget(self.table_receivable)
+        row = QHBoxLayout()
 
-    def setup_dre_tab(self):
-        lay = QVBoxLayout(self.tab_dre)
-        lay.setContentsMargins(20, 20, 20, 20)
+        left_box = QVBoxLayout()
+        left_box.addWidget(QLabel("🔥 Produtos em Alta de Vendas"))
+        self.table_top_sellers = QTableWidget(0, 4)
+        self.table_top_sellers.setHorizontalHeaderLabels(["Produto", "SKU", "Qtd Vendida", "Estoque"])
+        self.table_top_sellers.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.table_top_sellers.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.table_top_sellers.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.table_top_sellers.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        left_box.addWidget(self.table_top_sellers)
 
-        header = QLabel("📝 DEMONSTRATIVO DE RESULTADOS DO EXERCÍCIO")
-        header.setStyleSheet("font-weight: bold; font-size: 16px; color: #2c3e50;")
-        lay.addWidget(header)
+        right_box = QVBoxLayout()
+        right_box.addWidget(QLabel("🧊 Produtos Sem Saída"))
+        self.table_no_movement = QTableWidget(0, 4)
+        self.table_no_movement.setHorizontalHeaderLabels(["Produto", "SKU", "Estoque", "Mínimo"])
+        self.table_no_movement.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.table_no_movement.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.table_no_movement.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.table_no_movement.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        right_box.addWidget(self.table_no_movement)
 
-        self.table_dre = QTableWidget(6, 2)
-        self.table_dre.setHorizontalHeaderLabels(["Indicador Financeiro", "Valor Acumulado"])
-        self.table_dre.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.table_dre.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        row.addLayout(left_box, 1)
+        row.addLayout(right_box, 1)
+        lay.addLayout(row)
 
-        # Dados Iniciais (Mock)
-        items = [
-            ("RECEITA BRUTA OPERACIONAL", "R$ 45.000,00", "receita"),
-            ("(-) TRIBUTOS E IMPOSTOS (NCM)", "R$ 4.500,00", "despesa"),
-            ("(-) CUSTO DE MERCADORIA (CMV)", "R$ 15.000,00", "despesa"),
-            ("(-) DESPESAS OPERACIONAIS", "R$ 8.000,00", "despesa"),
-            ("(=) LUCRO LÍQUIDO", "R$ 17.500,00", "lucro"),
-            ("⭐ MARGEM LÍQUIDA", "38%", "neutro")
-        ]
+    def open_entry_page(self):
+        if self.bus and hasattr(self.bus, "emit"):
+            self.bus.emit("open_inventory_page")
 
-        for i, (label, val, tipo) in enumerate(items):
-            self.table_dre.setItem(i, 0, QTableWidgetItem(label))
-            item_val = QTableWidgetItem(val)
-            
-            # Cores Visuais na Tabela
-            if tipo == "lucro": item_val.setForeground(QColor("#27ae60")); item_val.setFont(self.font())
-            elif tipo == "despesa": item_val.setForeground(QColor("#c0392b"))
-            
-            self.table_dre.setItem(i, 1, item_val)
-
-        lay.addWidget(self.table_dre)
-        
-        btn_export = QPushButton("📂 Exportar DRE para PDF")
-        btn_export.setStyleSheet("background-color: #2980b9; color: white; height: 40px; font-weight: bold;")
-        btn_export.clicked.connect(self.export_dre_pdf)
-        lay.addWidget(btn_export)
-
-    # --- FUNÇÕES DE AÇÃO ---
-    def open_manual_expense(self):
-        self.manual_window = ManualPurchasePage(self.bus)
-        self.manual_window.show()
-
-    def export_dre_pdf(self):
-        """Lê a tabela DRE e gera o PDF usando o novo motor"""
-        if not PDFGenerator:
-            QMessageBox.critical(self, "Erro", "Biblioteca 'reportlab' não encontrada.\nRode: pip install reportlab")
-            return
-
-        dados_exportacao = []
-        for row in range(self.table_dre.rowCount()):
-            desc = self.table_dre.item(row, 0).text()
-            val_str = self.table_dre.item(row, 1).text()
-            
-            # Limpa R$ para converter (simplificado)
-            try:
-                val_float = float(val_str.replace("R$ ","").replace(".","").replace(",","."))
-            except: val_float = 0.0
-            
-            tipo = 'neutro'
-            if "(-)" in desc: tipo = 'despesa'
-            elif "RECEITA" in desc: tipo = 'receita'
-            
-            dados_exportacao.append({"descricao": desc, "valor": val_float, "tipo": tipo})
-
+    def refresh_all(self):
         try:
-            path = PDFGenerator.gerar_dre_pdf(dados_exportacao)
-            QMessageBox.information(self, "Sucesso", f"DRE Gerado com Sucesso!\nSalvo em: {path}")
-            os.startfile(path) # Abre o arquivo na tela
+            self.btn_refresh.setEnabled(False)
+            self.refresh_stock()
+            self.refresh_rotation()
         except Exception as e:
-            QMessageBox.critical(self, "Erro", f"Falha ao gerar PDF: {e}")
+            QMessageBox.warning(self, "Aviso", f"Falha ao atualizar dados: {e}")
+        finally:
+            self.btn_refresh.setEnabled(True)
+
+    def refresh_stock(self):
+        products = self.client.list_products()
+        total_products = len(products)
+        total_stock = sum(int(p.get("stock_qty", 0) or 0) for p in products)
+        low_stock = sum(
+            1 for p in products
+            if int(p.get("stock_qty", 0) or 0) <= int(p.get("min_stock", 5) or 5)
+        )
+
+        self.card_total_products.findChild(QLabel, "CardValue").setText(str(total_products))
+        self.card_total_stock.findChild(QLabel, "CardValue").setText(str(total_stock))
+        self.card_low_stock.findChild(QLabel, "CardValue").setText(str(low_stock))
+
+    def refresh_rotation(self):
+        data = self.client.reports_sales_rotation(days=30)
+        top_sellers = data.get("top_sellers", [])
+        no_movement = data.get("no_movement", [])
+
+        self.table_top_sellers.setRowCount(0)
+        for item in top_sellers:
+            r = self.table_top_sellers.rowCount()
+            self.table_top_sellers.insertRow(r)
+            self.table_top_sellers.setItem(r, 0, QTableWidgetItem(item.get("name", "-")))
+            self.table_top_sellers.setItem(r, 1, QTableWidgetItem(item.get("sku", "-") or "-"))
+            self.table_top_sellers.setItem(r, 2, QTableWidgetItem(str(int(item.get("qty_sold", 0)))))
+            self.table_top_sellers.setItem(r, 3, QTableWidgetItem(str(int(item.get("stock_qty", 0)))))
+
+        self.table_no_movement.setRowCount(0)
+        for item in no_movement:
+            r = self.table_no_movement.rowCount()
+            self.table_no_movement.insertRow(r)
+            self.table_no_movement.setItem(r, 0, QTableWidgetItem(item.get("name", "-")))
+            self.table_no_movement.setItem(r, 1, QTableWidgetItem(item.get("sku", "-") or "-"))
+            self.table_no_movement.setItem(r, 2, QTableWidgetItem(str(int(item.get("stock_qty", 0)))))
+            self.table_no_movement.setItem(r, 3, QTableWidgetItem(str(int(item.get("min_stock", 0)))))

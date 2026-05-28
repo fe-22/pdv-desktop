@@ -13,7 +13,7 @@ class BIPage(QWidget):
         self.layout.setSpacing(20)
 
         # Cabeçalho
-        self.header = QLabel("Dashboard de Inteligência - Bertolini ERP")
+        self.header = QLabel("Dashboard de Inteligência - FTHEC ERP")
         self.header.setStyleSheet("font-size: 22px; font-weight: bold; color: #2c3e50;")
         self.layout.addWidget(self.header)
 

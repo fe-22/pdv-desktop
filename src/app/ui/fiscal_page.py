@@ -31,13 +31,13 @@ class FiscalPage(QWidget):
         layout.setContentsMargins(20, 20, 20, 20)
         layout.setSpacing(15)
         
-        # 1. CABEÇALHO (ESTILO BERTOLINI)
+        # 1. CABEÇALHO (ESTILO FTHEC)
         header = QFrame()
         header.setStyleSheet("background-color: #c0392b; border-radius: 8px;")
         header.setFixedHeight(70)
         h_lay = QHBoxLayout(header)
         
-        lbl = QLabel("🧾 CENTRAL FISCAL BERTOLINI - GESTÃO TRIBUTÁRIA NFe / NFCe")
+        lbl = QLabel("🧾 CENTRAL FISCAL FTHEC - GESTÃO TRIBUTÁRIA NFe / NFCe")
         lbl.setStyleSheet("color: white; font-size: 18px; font-weight: bold;")
         
         # Status SEFAZ Dinâmico no topo
@@ -169,7 +169,7 @@ class FiscalPage(QWidget):
         """
         valor_venda = 1500.00 # Exemplo Polipet
         venda_mock = {"id": 1024, "data_emissao": datetime.now().strftime("%d/%m/%Y"), "total_final": valor_venda}
-        emit_mock = {"cnpj": "12345678000199", "ie": "123456789", "razao_social": "BERTOLINI T.I.", "fantasia": "FLASH DRIVE STUDIO"}
+        emit_mock = {"cnpj": "12345678000199", "ie": "123456789", "razao_social": "FTHEC T.I.", "fantasia": "FLASH DRIVE STUDIO"}
         cli_mock = {"cnpj_cpf": "98765432000188", "nome": "POLIPET INDUSTRIA"}
         prods_mock = [{"id": 1, "nome": "PENDRIVE 64GB", "ncm": "85235110", "quantidade": 10, "preco_unitario": 150.00, "total": 1500.00}]
 
@@ -195,7 +195,7 @@ class FiscalPage(QWidget):
             status_txt = "TRANSMITIDA SEFAZ"
             color_txt = "#2980b9"
         else:
-            QMessageBox.warning(self, "Modo Contingência", "ACBr Offline. Nota gerada em modo Simulação Bertolini.")
+            QMessageBox.warning(self, "Modo Contingência", "ACBr Offline. Nota gerada em modo Simulação FTHEC.")
             status_txt = "AUTORIZADA (MOCK)"
             color_txt = "#27ae60"
 

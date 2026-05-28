@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon, QCursor
 from app.clients.api_client import ApiClient
+from app.core.config import settings
 
 # Pequena classe auxiliar para o Dialog de Edição
 class SupplierDialog(QDialog):
@@ -40,7 +41,7 @@ class SuppliersWindow(QWidget):
         super().__init__()
         self.client = ApiClient(api_base_url)
         self.bus = bus
-        self.setWindowTitle("Gestão de Fornecedores - Bertolini ERP")
+        self.setWindowTitle("Gestão de Fornecedores - FTHEC ERP")
         self.resize(1000, 700)
         
         self.check_db() # Garante tabela local
@@ -49,7 +50,7 @@ class SuppliersWindow(QWidget):
 
     def check_db(self):
         """Garante tabela local para cache ou uso offline"""
-        conn = sqlite3.connect("test.db")
+        conn = sqlite3.connect(settings.db_file_path)
         conn.execute("CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, document TEXT, phone TEXT, email TEXT, address TEXT)")
         conn.close()
 
@@ -169,7 +170,7 @@ class SuppliersWindow(QWidget):
     def load_suppliers(self):
         self.table.setRowCount(0)
         try:
-            conn = sqlite3.connect("test.db")
+            conn = sqlite3.connect(settings.db_file_path)
             cursor = conn.execute("SELECT id, name, document, phone, email, address FROM suppliers")
             for row_data in cursor:
                 row = self.table.rowCount(); self.table.insertRow(row)
@@ -184,7 +185,7 @@ class SuppliersWindow(QWidget):
         if not name: return QMessageBox.warning(self, "Erro", "Nome é obrigatório")
         
         try:
-            conn = sqlite3.connect("test.db")
+            conn = sqlite3.connect(settings.db_file_path)
             conn.execute("INSERT INTO suppliers (name, document, phone, email, address) VALUES (?,?,?,?,?)",
                         (name, self.inp_cnpj.text(), self.inp_phone.text(), self.inp_email.text(), self.inp_address.text()))
             conn.commit(); conn.close()
@@ -207,7 +208,7 @@ class SuppliersWindow(QWidget):
         dlg = SupplierDialog(self, f"Editar ID {sid}", name, doc, phone, email)
         if dlg.exec():
             n, d, p, e = dlg.values()
-            conn = sqlite3.connect("test.db")
+            conn = sqlite3.connect(settings.db_file_path)
             conn.execute("UPDATE suppliers SET name=?, document=?, phone=?, email=? WHERE id=?", (n, d, p, e, sid))
             conn.commit(); conn.close()
             self.load_suppliers()
@@ -217,7 +218,7 @@ class SuppliersWindow(QWidget):
         if row < 0: return
         sid = self.table.item(row, 0).text()
         if QMessageBox.question(self, "Excluir", "Tem certeza?", QMessageBox.Yes|QMessageBox.No) == QMessageBox.Yes:
-            conn = sqlite3.connect("test.db")
+            conn = sqlite3.connect(settings.db_file_path)
             conn.execute("DELETE FROM suppliers WHERE id=?", (sid,))
             conn.commit(); conn.close()
             self.load_suppliers()
