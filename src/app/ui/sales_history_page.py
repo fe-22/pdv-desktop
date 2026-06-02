@@ -1,5 +1,7 @@
 from __future__ import annotations
+import sqlite3
 import json
+from datetime import datetime
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QTableWidget, 
@@ -10,6 +12,7 @@ from PySide6.QtCore import Qt, QSettings
 import httpx
 from app.clients.api_client import ApiClient
 from app.core.auth import current_session
+from app.core.config import settings
 from app.utils.audit_logger import AuditLogger
 from app.utils.commission_engine import CommissionEngine
 from app.ui.sale_exchange_dialog import SaleExchangeDialog
@@ -102,6 +105,7 @@ class SalesHistoryPage(QWidget):
         super().__init__()
         self.setObjectName("SalesHistoryPage")
         self.client = ApiClient(api_base_url)
+        self._db_path = settings.db_file_path
         self.bus = bus
         self.go_home_callback = go_home_callback
         self.settings = QSettings("Fthec_Sistemas", "GlobusERP")
@@ -238,6 +242,67 @@ class SalesHistoryPage(QWidget):
 
         self._sync_permission_visibility()
         self.load_sales()
+
+    def _ensure_exchange_records_table(self):
+        conn = sqlite3.connect(self._db_path)
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS exchange_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sale_id INTEGER NOT NULL,
+                sale_item_id INTEGER NOT NULL,
+                old_product_id INTEGER,
+                old_product_name TEXT,
+                new_product_id INTEGER,
+                new_product_name TEXT,
+                qty INTEGER NOT NULL DEFAULT 0,
+                old_value REAL NOT NULL DEFAULT 0,
+                new_value REAL NOT NULL DEFAULT 0,
+                difference_value REAL NOT NULL DEFAULT 0,
+                reason TEXT,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.commit()
+        conn.close()
+
+    def _record_exchange_operation(self, data: dict, old_item: dict | None, new_product: dict | None):
+        self._ensure_exchange_records_table()
+        old_qty = int((old_item or {}).get("qty", data.get("qty", 0)) or 0)
+        new_qty = int(data.get("qty", 0) or 0)
+        old_unit_price = float((old_item or {}).get("unit_price", 0.0) or 0.0)
+        new_unit_price = float((new_product or {}).get("price", 0.0) or 0.0)
+        old_value = old_unit_price * old_qty
+        new_value = new_unit_price * new_qty
+        conn = sqlite3.connect(self._db_path)
+        conn.execute(
+            """
+            INSERT INTO exchange_records
+                (
+                    sale_id, sale_item_id, old_product_id, old_product_name,
+                    new_product_id, new_product_name, qty, old_value, new_value,
+                    difference_value, reason, created_at
+                )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                int(data.get("sale_id")),
+                int(data.get("sale_item_id")),
+                int((old_item or {}).get("product_id", 0) or 0) or None,
+                (old_item or {}).get("product_name") or "",
+                int(data.get("new_product_id")),
+                (new_product or {}).get("name") or f"Produto #{data.get('new_product_id')}",
+                new_qty,
+                old_value,
+                new_value,
+                new_value - old_value,
+                data.get("reason") or "Troca de mercadoria",
+                datetime.now().isoformat(),
+            ),
+        )
+        conn.commit()
+        conn.close()
 
     def create_mini_card(self, title, value, color):
         card = QFrame()
@@ -427,7 +492,10 @@ class SalesHistoryPage(QWidget):
             if dlg.exec() != QDialog.Accepted:
                 return
             data = dlg.values()
+            old_item = dlg.current_item()
+            new_product = dlg.current_product()
             res = self.client.exchange_sale_item(**data)
+            self._record_exchange_operation(data, old_item, new_product)
             self.load_sales()
             if self.bus and hasattr(self.bus, "emit"):
                 self.bus.emit("stock_changed")

@@ -16,6 +16,10 @@ PERSON_TYPES = [
 ]
 
 
+def _money(value) -> str:
+    return f"R$ {float(value or 0.0):,.2f}"
+
+
 class PersonDialog(QDialog):
     def __init__(
         self,
@@ -96,6 +100,22 @@ class CustomersWindow(QWidget):
             conn.execute("SELECT is_manager FROM people LIMIT 1")
         except sqlite3.OperationalError:
             conn.execute("ALTER TABLE people ADD COLUMN is_manager INTEGER NOT NULL DEFAULT 0")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS customer_credits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                code TEXT NOT NULL UNIQUE,
+                kind TEXT NOT NULL DEFAULT 'credit',
+                customer_id INTEGER,
+                customer_name TEXT,
+                initial_value REAL NOT NULL DEFAULT 0,
+                balance REAL NOT NULL DEFAULT 0,
+                origin_sale_id INTEGER,
+                created_at TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active'
+            )
+            """
+        )
         conn.commit()
         conn.close()
 
@@ -136,8 +156,10 @@ class CustomersWindow(QWidget):
         tools.addWidget(btn_refresh)
         layout.addLayout(tools)
 
-        self.table = QTableWidget(0, 7)
-        self.table.setHorizontalHeaderLabels(["ID", "Tipo", "Nome", "Telefone", "E-mail", "Documento", "Gerente"])
+        self.table = QTableWidget(0, 8)
+        self.table.setHorizontalHeaderLabels(
+            ["ID", "Tipo", "Nome", "Telefone", "E-mail", "Documento", "Gerente", "Vales ativos"]
+        )
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setAlternatingRowColors(True)
@@ -149,6 +171,7 @@ class CustomersWindow(QWidget):
         self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(7, QHeaderView.ResizeToContents)
         self.table.cellDoubleClicked.connect(self.edit_selected)
         layout.addWidget(self.table)
 
@@ -167,19 +190,43 @@ class CustomersWindow(QWidget):
 
             f = self.cmb_filter.currentText()
             if f and f != "Todos":
-                where.append("person_type = ?")
+                where.append("p.person_type = ?")
                 params.append(f)
 
             q = (self.inp_search.text() or "").strip()
             if q:
-                where.append("(name LIKE ? OR phone LIKE ? OR email LIKE ? OR document LIKE ?)")
+                where.append("(p.name LIKE ? OR p.phone LIKE ? OR p.email LIKE ? OR p.document LIKE ?)")
                 like = f"%{q}%"
                 params.extend([like, like, like, like])
 
-            sql = "SELECT id, person_type, name, phone, email, document, is_manager FROM people"
+            sql = """
+                SELECT
+                    p.id,
+                    p.person_type,
+                    p.name,
+                    p.phone,
+                    p.email,
+                    p.document,
+                    p.is_manager,
+                    COALESCE((
+                        SELECT SUM(cc.balance)
+                          FROM customer_credits cc
+                         WHERE cc.status = 'active'
+                           AND cc.balance > 0
+                           AND (
+                                cc.customer_id = p.id
+                                OR (
+                                    cc.customer_id IS NULL
+                                    AND cc.customer_name IS NOT NULL
+                                    AND LOWER(TRIM(cc.customer_name)) = LOWER(TRIM(p.name))
+                                )
+                           )
+                    ), 0) AS credit_balance
+                  FROM people p
+            """
             if where:
                 sql += " WHERE " + " AND ".join(where)
-            sql += " ORDER BY name ASC"
+            sql += " ORDER BY p.name ASC"
 
             rows = conn.execute(sql, params).fetchall()
             conn.close()
@@ -194,6 +241,9 @@ class CustomersWindow(QWidget):
                     if i == 6:
                         item.setText("Sim" if str(val) in ("1", "True", "true") else "Não")
                         item.setTextAlignment(Qt.AlignCenter)
+                    if i == 7:
+                        item.setText(_money(val))
+                        item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                     self.table.setItem(r, i, item)
         except Exception as e:
             QMessageBox.critical(self, "Erro", f"Falha ao carregar pessoas: {e}")
