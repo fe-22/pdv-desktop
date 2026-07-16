@@ -540,6 +540,7 @@ class PortalPage(QWidget):
         quick.addWidget(self._quick_btn("Gestão de Vendas", self.main.open_sales_history_page))
         quick.addWidget(self._quick_btn("Pessoas", self.main.open_customers_window))
         quick.addWidget(self._quick_btn("Produtos", self.main.open_products_page))
+        quick.addWidget(self._quick_btn("Estoque/Etiquetas", lambda: self.main.open_workspace("estoque")))
         quick.addWidget(self._quick_btn("Pedidos", lambda: self.main.pages.setCurrentWidget(self.main.orders_page)))
         quick.addWidget(self._quick_btn("Serviços", lambda: self.main.open_workspace("oficina")))
         quick.addWidget(self._quick_btn("Frotas", lambda: self.main.open_workspace("frotas")))
@@ -920,6 +921,7 @@ class MainWindow(QMainWindow):
         if hasattr(self.bus, 'subscribe'):
             self.bus.subscribe("open_customers", self.open_customers_window)
             self.bus.subscribe("open_inventory_page", self.open_inventory_page)
+            self.bus.subscribe("print_product_label", self.print_product_label)
 
         self.prelogin_page.proceed_to_login.connect(self.open_login_page)
         self.login_page.open_trial_form.connect(self.open_prelogin_page)
@@ -1004,6 +1006,7 @@ class MainWindow(QMainWindow):
             self.add_nav("sale.png", "Gestão de Vendas", self.open_sales_history_page)
             self.add_nav("users.png", "Pessoas", self.open_customers_window)
             self.add_nav("inventory.png", "Produtos", self.open_products_page)
+            self.add_nav("stock_icon.png", "Estoque/Etiquetas", lambda: self.pages.setCurrentWidget(self.inventory_page))
             self.add_nav("inventory.png", "Pedidos", lambda: self.pages.setCurrentWidget(self.orders_page))
             self.add_nav("pos.png", "Fiscal", lambda: self.pages.setCurrentWidget(self.fiscal_page))
             self.add_nav("finance_icon.png", "Financeiro", lambda: self.pages.setCurrentWidget(self.finance_page))
@@ -1096,6 +1099,10 @@ class MainWindow(QMainWindow):
 
     def open_inventory_page(self):
         self.open_workspace("estoque")
+
+    def print_product_label(self, product_id):
+        self.open_workspace("estoque")
+        self.inventory_page.print_qrcode_label_for_product_id(product_id)
 
     def apply_theme(self, dark_enabled):
         """Aplica o tema escuro ou claro dinamicamente."""

@@ -65,10 +65,10 @@ class InventoryPage(QWidget):
         self.btn_export = QPushButton("Exportar Inventário (PDF)")
         self.btn_export.clicked.connect(self.export_inventory_pdf)
 
-        self.btn_print_label_selected = QPushButton("Etiqueta QR (Selecionado)")
+        self.btn_print_label_selected = QPushButton("Imprimir etiqueta cód. barras")
         self.btn_print_label_selected.clicked.connect(self.print_qrcode_label_selected)
 
-        self.btn_print_label_all = QPushButton("Etiquetas QR (Lote)")
+        self.btn_print_label_all = QPushButton("Imprimir etiquetas em lote")
         self.btn_print_label_all.clicked.connect(self.print_qrcode_label_all)
 
         self.btn_export.setStyleSheet("background-color: #34495e; color: white; padding: 10px;")
@@ -223,6 +223,19 @@ class InventoryPage(QWidget):
                 return p
         return None
 
+    def _product_by_id(self, product_id):
+        try:
+            target_id = int(product_id)
+        except Exception:
+            return None
+        for product in self._products:
+            try:
+                if int(product.get("id")) == target_id:
+                    return product
+            except Exception:
+                continue
+        return None
+
     @staticmethod
     def _qrcode_payload(product: dict) -> str:
         pid = product.get("id")
@@ -282,31 +295,44 @@ class InventoryPage(QWidget):
         c.save()
         return str(Path(output_file).resolve())
 
-    def print_qrcode_label_selected(self):
-        product = self._selected_product()
-        if not product:
-            QMessageBox.warning(self, "Atenção", "Selecione um item na tabela para imprimir etiqueta QR.")
-            return
-        default_name = f"Etiqueta_QR_{(product.get('sku') or 'produto')}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
-        output, _ = QFileDialog.getSaveFileName(self, "Salvar etiqueta QR", default_name, "PDF (*.pdf)")
+    def _print_qrcode_label_product(self, product: dict):
+        default_name = f"Etiqueta_Codigo_Barras_{(product.get('sku') or 'produto')}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+        output, _ = QFileDialog.getSaveFileName(self, "Salvar etiqueta de código de barras", default_name, "PDF (*.pdf)")
         if not output:
             return
         try:
             path = self._generate_qrcode_labels_pdf([product], output)
             QMessageBox.information(self, "Etiqueta gerada", f"PDF gerado:\n{path}")
         except Exception as e:
-            QMessageBox.critical(self, "Erro", f"Falha ao gerar etiqueta QR:\n{e}")
+            QMessageBox.critical(self, "Erro", f"Falha ao gerar etiqueta:\n{e}")
+
+    def print_qrcode_label_selected(self):
+        product = self._selected_product()
+        if not product:
+            QMessageBox.warning(self, "Atenção", "Selecione um item na tabela para imprimir a etiqueta.")
+            return
+        self._print_qrcode_label_product(product)
+
+    def print_qrcode_label_for_product_id(self, product_id):
+        product = self._product_by_id(product_id)
+        if not product:
+            self.refresh_data()
+            product = self._product_by_id(product_id)
+        if not product:
+            QMessageBox.warning(self, "Etiqueta", "Produto não encontrado para imprimir a etiqueta.")
+            return
+        self._print_qrcode_label_product(product)
 
     def print_qrcode_label_all(self):
         if not self._products:
             QMessageBox.warning(self, "Atenção", "Não há produtos para gerar etiquetas.")
             return
-        default_name = f"Etiquetas_QR_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
-        output, _ = QFileDialog.getSaveFileName(self, "Salvar etiquetas QR", default_name, "PDF (*.pdf)")
+        default_name = f"Etiquetas_Codigo_Barras_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+        output, _ = QFileDialog.getSaveFileName(self, "Salvar etiquetas de código de barras", default_name, "PDF (*.pdf)")
         if not output:
             return
         try:
             path = self._generate_qrcode_labels_pdf(self._products, output)
             QMessageBox.information(self, "Etiquetas geradas", f"PDF gerado:\n{path}")
         except Exception as e:
-            QMessageBox.critical(self, "Erro", f"Falha ao gerar etiquetas QR:\n{e}")
+            QMessageBox.critical(self, "Erro", f"Falha ao gerar etiquetas:\n{e}")

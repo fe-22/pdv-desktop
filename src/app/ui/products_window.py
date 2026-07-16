@@ -317,6 +317,9 @@ class ProductsWindow(QWidget):
         btn_buy = QPushButton("Compra / Entrada")
         btn_buy.clicked.connect(self.adjust_stock)
 
+        btn_labels = QPushButton("Imprimir etiqueta")
+        btn_labels.clicked.connect(self.print_selected_product_label)
+
         btn_new = QPushButton("Novo")
         btn_new.clicked.connect(self.create_new)
 
@@ -331,6 +334,7 @@ class ProductsWindow(QWidget):
 
         actions.addWidget(btn_stock)
         actions.addWidget(btn_buy)
+        actions.addWidget(btn_labels)
         actions.addWidget(btn_new)
         actions.addWidget(btn_edit)
         actions.addWidget(btn_delete)
@@ -430,6 +434,16 @@ class ProductsWindow(QWidget):
             self.go_home_callback()
         else:
             self.hide()
+
+    def print_selected_product_label(self):
+        product = self._selected_product()
+        if not product:
+            QMessageBox.warning(self, "Etiqueta", "Selecione um produto para imprimir a etiqueta.")
+            return
+        if self.bus and hasattr(self.bus, "emit"):
+            self.bus.emit("print_product_label", product.get("id"))
+            return
+        QMessageBox.warning(self, "Etiqueta", "Não foi possível abrir a impressão de etiqueta.")
 
     def _on_menu_changed(self, row: int):
         if row in self.reference_pages:
