@@ -12,6 +12,15 @@ from PySide6.QtGui import QIcon, QCursor
 from app.clients.api_client import ApiClient
 from app.core.config import settings
 
+
+def _supplier_code(supplier_id) -> str:
+    try:
+        numeric_id = int(supplier_id)
+    except (TypeError, ValueError):
+        numeric_id = 0
+    return f"FOR-{numeric_id:06d}"
+
+
 # Pequena classe auxiliar para o Dialog de Edição
 class SupplierDialog(QDialog):
     def __init__(self, parent=None, title="Fornecedor", name="", document="", phone="", email=""):
@@ -41,7 +50,7 @@ class SuppliersWindow(QWidget):
         super().__init__()
         self.client = ApiClient(api_base_url)
         self.bus = bus
-        self.setWindowTitle("Gestão de Fornecedores - FTHEC ERP")
+        self.setWindowTitle("Gestão de Fornecedores - FTHEC ERP Enterprise")
         self.resize(1000, 700)
         
         self.check_db() # Garante tabela local
@@ -52,6 +61,10 @@ class SuppliersWindow(QWidget):
         """Garante tabela local para cache ou uso offline"""
         conn = sqlite3.connect(settings.db_file_path)
         conn.execute("CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, document TEXT, phone TEXT, email TEXT, address TEXT)")
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(suppliers)").fetchall()}
+        if "address" not in columns:
+            conn.execute("ALTER TABLE suppliers ADD COLUMN address TEXT")
+        conn.commit()
         conn.close()
 
     def init_ui(self):
@@ -114,14 +127,15 @@ class SuppliersWindow(QWidget):
         layout.addWidget(group)
 
         # --- TABELA ---
-        self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels(["ID", "Nome", "Documento", "Telefone", "E-mail", "Endereço"])
+        self.table = QTableWidget(0, 7)
+        self.table.setHorizontalHeaderLabels(["Código", "ID", "Nome", "Documento", "Telefone", "E-mail", "Endereço"])
         # Agora o QAbstractItemView está importado e vai funcionar
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setAlternatingRowColors(True)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.verticalHeader().setVisible(False)
+        self.table.setColumnHidden(1, True)
         layout.addWidget(self.table)
 
         # Barra de Ações Inferior
@@ -174,7 +188,8 @@ class SuppliersWindow(QWidget):
             cursor = conn.execute("SELECT id, name, document, phone, email, address FROM suppliers")
             for row_data in cursor:
                 row = self.table.rowCount(); self.table.insertRow(row)
-                for i, val in enumerate(row_data):
+                display_row = (_supplier_code(row_data[0]), *row_data)
+                for i, val in enumerate(display_row):
                     self.table.setItem(row, i, QTableWidgetItem(str(val)))
             conn.close()
         except Exception as e:
@@ -199,13 +214,13 @@ class SuppliersWindow(QWidget):
     def edit_selected(self):
         row = self.table.currentRow()
         if row < 0: return QMessageBox.warning(self, "Aviso", "Selecione para editar")
-        sid = self.table.item(row, 0).text()
-        name = self.table.item(row, 1).text()
-        doc = self.table.item(row, 2).text()
-        phone = self.table.item(row, 3).text()
-        email = self.table.item(row, 4).text()
+        sid = self.table.item(row, 1).text()
+        name = self.table.item(row, 2).text()
+        doc = self.table.item(row, 3).text()
+        phone = self.table.item(row, 4).text()
+        email = self.table.item(row, 5).text()
         
-        dlg = SupplierDialog(self, f"Editar ID {sid}", name, doc, phone, email)
+        dlg = SupplierDialog(self, f"Editar {_supplier_code(sid)}", name, doc, phone, email)
         if dlg.exec():
             n, d, p, e = dlg.values()
             conn = sqlite3.connect(settings.db_file_path)
@@ -216,7 +231,7 @@ class SuppliersWindow(QWidget):
     def delete_selected(self):
         row = self.table.currentRow()
         if row < 0: return
-        sid = self.table.item(row, 0).text()
+        sid = self.table.item(row, 1).text()
         if QMessageBox.question(self, "Excluir", "Tem certeza?", QMessageBox.Yes|QMessageBox.No) == QMessageBox.Yes:
             conn = sqlite3.connect(settings.db_file_path)
             conn.execute("DELETE FROM suppliers WHERE id=?", (sid,))

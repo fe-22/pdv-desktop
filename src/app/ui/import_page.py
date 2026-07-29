@@ -58,7 +58,7 @@ class ImportPage(QWidget):
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.hide()
-        self.mapping_container = QGroupBox("Tradutor de Colunas (Planilha Antiga -> FTHEC ERP)")
+        self.mapping_container = QGroupBox("Tradutor de Colunas (Planilha Antiga -> FTHEC ERP Enterprise)")
         self.mapping_layout = QFormLayout(self.mapping_container)
         self.scroll.setWidget(self.mapping_container)
         layout.addWidget(self.scroll)
@@ -188,7 +188,7 @@ class ImportPage(QWidget):
                         ncm_code=data.get('ncm_code', '00000000')
                     )
                 
-                QMessageBox.information(self, "Concluído", f"Sucesso! {len(mapped_data)} itens processados no FTHEC ERP.")
+                QMessageBox.information(self, "Concluído", f"Sucesso! {len(mapped_data)} itens processados no FTHEC ERP Enterprise.")
                 if self.bus: self.bus.publish("products_changed")
                 self.btn_run.setEnabled(False)
                 self.xml_preview_table.hide()

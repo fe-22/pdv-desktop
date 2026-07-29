@@ -6,6 +6,8 @@ class SaleItemIn(BaseModel):
     qty: int = Field(gt=0)
     size: str | None = None
     color: str | None = None
+    product_name: str | None = Field(default=None, max_length=200)
+    unit_price: float | None = Field(default=None, ge=0.0)
 
 
 class SaleCreate(BaseModel):

@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from PyInstaller.utils.hooks import collect_submodules
+
 
 project_root = Path.cwd()
 
@@ -9,24 +11,36 @@ datas = []
 for source, target in (
     (project_root / "assets", "assets"),
     (project_root / "src" / "app" / "ui" / "assets" / "logo.png", "app/ui/assets"),
+    (project_root / "release" / "seed" / "storage.db", "seed"),
 ):
     if source.exists():
         datas.append((str(source), target))
 
-hiddenimports = [
-    "aiosqlite",
-    "sqlalchemy.dialects.sqlite.aiosqlite",
-    "uvicorn",
-    "uvicorn.lifespan.on",
-    "uvicorn.protocols.http.auto",
-    "uvicorn.protocols.websockets.auto",
-    "uvicorn.loops.auto",
-    "app.api.server",
-    "app.api.routers.products",
-    "app.api.routers.sales",
-    "app.api.routers.suppliers",
-    "app.api.routers.reports",
-]
+hiddenimports = (
+    collect_submodules("app.api")
+    + collect_submodules("app.db")
+    + collect_submodules("fastapi")
+    + collect_submodules("starlette")
+    + collect_submodules("uvicorn")
+    + collect_submodules("reportlab.graphics.barcode")
+    + collect_submodules("sqlalchemy.dialects.sqlite")
+    + [
+        "aiosqlite",
+        "h11",
+        "sqlalchemy.dialects.sqlite.aiosqlite",
+        "uvicorn",
+        "uvicorn.lifespan.on",
+        "uvicorn.protocols.http.auto",
+        "uvicorn.protocols.websockets.auto",
+        "uvicorn.loops.auto",
+        "app.api.server",
+        "app.api.routers.products",
+        "app.api.routers.sales",
+        "app.api.routers.suppliers",
+        "app.api.routers.reports",
+    ]
+)
+hiddenimports = sorted(set(hiddenimports))
 
 a = Analysis(
     ["src/app/main.py"],

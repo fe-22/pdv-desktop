@@ -1,4 +1,4 @@
-# Distribuicao Local do FTHEC ERP
+# Distribuicao Local do FTHEC ERP Enterprise
 
 ## Fluxo recomendado
 
@@ -7,6 +7,14 @@
 
 ```powershell
 .\scripts\build_windows.ps1
+```
+
+Durante o build, o script regenera `release\seed\storage.db` com os clientes do banco ativo em
+`%LOCALAPPDATA%\FTHEC ERP\storage.db`. Esse seed leva os logins e hashes de senha para instalacoes novas.
+Se precisar usar outro banco como origem:
+
+```powershell
+.\scripts\build_windows.ps1 -SeedSourceDb "C:\caminho\storage.db"
 ```
 
 3. Se o Inno Setup 6 estiver instalado, gere tambem o instalador:
@@ -43,7 +51,27 @@ Arquivos principais:
 %LOCALAPPDATA%\FTHEC ERP\assets\custom_logo.png
 ```
 
-Se existir um banco antigo na pasta do projeto, o app copia `storage.db` ou `test.db` para a pasta local na primeira execucao, desde que o novo banco ainda nao exista.
+Se existir um seed empacotado em `seed\storage.db`, o app usa esse banco para inicializar uma instalacao nova.
+Em reinstalacoes, a migracao tambem mescla a tabela `clients` do seed por `login`, atualizando senha, status,
+vencimento e licenca dos clientes ja existentes. Bancos legados como `storage.db` ou `test.db` continuam sendo
+usados apenas para recuperar dados faltantes.
+
+## Ativacao por link
+
+No Command Center, ao cadastrar uma unidade, o sistema gera um link de ativacao e copia para a area de transferencia.
+Esse link carrega os dados do perfil e o hash da senha inicial, mas nao carrega a senha em texto puro.
+A chave curta da licenca, como `17D5-BF3C-10D8-7618`, identifica a licenca, mas nao ativa uma instalacao nova porque nao contem login nem hash da senha.
+
+Fluxo:
+
+1. Cadastre a unidade e defina a senha inicial.
+2. Envie o link de ativacao para o cliente.
+3. Informe a senha inicial por um canal separado.
+4. Na outra maquina, o cliente instala o app, clica em `Ativar com link FTHEC`, cola o link completo e depois entra com login e senha.
+
+Tambem e possivel reenviar o link pelo botao de corrente na lista de clientes.
+
+Configure `ACTIVATION_BASE_URL` para apontar para a pagina real de instalacao. Configure `FTHEC_ACTIVATION_SECRET` com o mesmo valor no ambiente usado para gerar tokens e no app distribuido. Sem backend publico, o token nao e de uso unico; trate o link como uma credencial de ativacao.
 
 ## Atualizacao
 

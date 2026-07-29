@@ -35,7 +35,7 @@ class LockScreen(QWidget):
         title.setStyleSheet("font-size: 24px; font-weight: bold; color: #e74c3c; border: none;")
         title.setAlignment(Qt.AlignCenter)
 
-        msg = QLabel("Sua licença expirou ou não foi identificada.\nPara continuar utilizando o FTHEC ERP, realize a renovação.")
+        msg = QLabel("Sua licença expirou ou não foi identificada.\nPara continuar utilizando o FTHEC ERP Enterprise, realize a renovação.")
         msg.setStyleSheet("font-size: 14px; color: #34495e; border: none;")
         msg.setWordWrap(True)
         msg.setAlignment(Qt.AlignCenter)

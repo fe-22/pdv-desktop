@@ -112,13 +112,13 @@ def _payment_label(payment_method: str | None) -> str:
 
 
 def _company_info():
-    empresa = str(getattr(current_session, "company_name", "") or "").strip() or "FTHEC ERP"
+    empresa = str(getattr(current_session, "company_name", "") or "").strip() or "FTHEC ERP Enterprise"
     cnpj = str(getattr(current_session, "company_cnpj", "") or "").strip()
     address = str(getattr(current_session, "company_address", "") or "").strip()
     phone = str(getattr(current_session, "company_phone", "") or "").strip()
 
     # Fallback legado: settings.json quando não houver sessão definida
-    if not cnpj and not address and not phone and empresa == "FTHEC ERP":
+    if not cnpj and not address and not phone and empresa == "FTHEC ERP Enterprise":
         settings_path = Path(settings.settings_file_path)
         if settings_path.exists():
             try:
@@ -163,12 +163,20 @@ def gerar_recibo_texto(
     customer_address=None,
     discount=0.0,
     columns=RECEIPT_COLUMNS_80MM,
+    cash_received=None,
+    cash_change=None,
     credit_code=None,
     credit_used=None,
     extra_payment_method=None,
     extra_payment_value=None,
     credit_change_code=None,
     credit_change_value=None,
+    sale_channel=None,
+    freight_value=None,
+    delivery_address=None,
+    delivery_reference=None,
+    delivery_carrier=None,
+    delivery_tracking_code=None,
 ):
     """Gera cupom compacto de venda."""
     columns = _normalize_columns(columns)
@@ -188,6 +196,24 @@ def gerar_recibo_texto(
         cupom += f"{_label_block('Documento', customer_document, columns)}\n"
     if customer_phone:
         cupom += f"{_label_block('Telefone', customer_phone, columns)}\n"
+    channel = str(sale_channel or "").strip().lower()
+    if channel:
+        channel_label = {
+            "counter": "Balcao",
+            "delivery": "Delivery",
+            "pickup": "Retirada",
+        }.get(channel, str(sale_channel))
+        cupom += f"{_label_block('Tipo venda', channel_label, columns)}\n"
+    if channel == "delivery":
+        cupom += _section("DADOS DELIVERY", columns)
+        if delivery_tracking_code:
+            cupom += f"{_label_block('Entrega', delivery_tracking_code, columns)}\n"
+        if delivery_carrier:
+            cupom += f"{_label_block('Transportador', delivery_carrier, columns)}\n"
+        if delivery_address:
+            cupom += f"{_label_block('Endereco', delivery_address, columns)}\n"
+        if delivery_reference:
+            cupom += f"{_label_block('Referencia', delivery_reference, columns)}\n"
 
     cupom += f"{_line('-', columns)}\n"
     cupom += f"{'ITENS VENDIDOS'.center(columns)}\n"
@@ -220,8 +246,13 @@ def gerar_recibo_texto(
     cupom += f"{_row_money('Total Bruto', total_bruto, columns)}\n"
     if float(discount or 0.0):
         cupom += f"{_row_money('Descontos', discount, columns)}\n"
+    if freight_value is not None and float(freight_value or 0.0) > 0.0:
+        cupom += f"{_row_money('Frete', freight_value, columns)}\n"
     cupom += f"{_row_money('Total da compra', total_liquido, columns)}\n"
     cupom += f"{_label_block('Forma pagamento', _payment_label(payment_method), columns)}\n"
+    if (payment_method or "").strip().lower() == "cash" and cash_received is not None:
+        cupom += f"{_row_money('Valor recebido', cash_received, columns)}\n"
+        cupom += f"{_row_money('Troco', cash_change or 0.0, columns)}\n"
     has_credit_details = any(
         value is not None
         for value in (
@@ -282,6 +313,8 @@ def gerar_fechamento_caixa_texto(
     carne_sales_total=0.0,
     credit_sales_total=0.0,
     sales_total=None,
+    cash_entries_total=0.0,
+    cash_withdrawals_total=0.0,
     manager_id=None,
     manager_name=None,
     returns_summary=None,
@@ -309,6 +342,10 @@ def gerar_fechamento_caixa_texto(
     cupom += _section("RESUMO", columns)
     cupom += f"{_row_money('Saldo inicial', opening_cash, columns)}\n"
     cupom += f"{_row_money('Vendas dinheiro', cash_sales_total, columns)}\n"
+    if float(cash_entries_total or 0.0):
+        cupom += f"{_row_money('Entradas caixa', cash_entries_total, columns)}\n"
+    if float(cash_withdrawals_total or 0.0):
+        cupom += f"{_row_money('Sangrias', cash_withdrawals_total, columns)}\n"
     if float(pix_sales_total or 0.0):
         cupom += f"{_row_money('Vendas Pix', pix_sales_total, columns)}\n"
     if float(card_sales_total or 0.0):
@@ -367,6 +404,110 @@ def gerar_fechamento_caixa_texto(
     return cupom
 
 
+def gerar_sangria_caixa_texto(
+    *,
+    session_id,
+    operator_name,
+    value,
+    reason,
+    created_at=None,
+    columns=RECEIPT_COLUMNS_80MM,
+):
+    """Gera comprovante de sangria/retirada do caixa."""
+    columns = _normalize_columns(columns)
+    cupom = _company_header(columns)
+    cupom += f"{_line('=', columns)}\n"
+    cupom += f"{'COMPROVANTE DE SANGRIA'.center(columns)}\n"
+    cupom += f"{_line('=', columns)}\n"
+    cupom += f"{_label_block('Caixa', f'#{session_id}', columns)}\n"
+    cupom += f"{_label_block('Operador', operator_name or 'Nao informado', columns)}\n"
+    cupom += f"{_label_block('Data', _format_datetime(created_at), columns)}\n"
+    cupom += f"{_line('-', columns)}\n"
+    cupom += f"{_row_money('Valor retirado', value, columns)}\n"
+    if reason:
+        cupom += f"{_label_block('Motivo', reason, columns)}\n"
+    cupom += f"{_line('-', columns)}\n"
+    cupom += "\n"
+    cupom += f"{_fit('Operador: ' + ('_' * columns), columns)}\n"
+    cupom += f"{_fit(operator_name or '', columns).center(columns)}\n"
+    cupom += "\n"
+    cupom += f"{_fit('Responsavel: ' + ('_' * columns), columns)}\n"
+    cupom += f"{_line('-', columns)}\n"
+    return cupom
+
+
+def gerar_resumo_vendas_dia_texto(
+    *,
+    operator_name,
+    date_label,
+    generated_at=None,
+    sales_count=0,
+    totals=None,
+    sales=None,
+    products=None,
+    columns=RECEIPT_COLUMNS_80MM,
+):
+    """Gera resumo das vendas do dia por operador."""
+    columns = _normalize_columns(columns)
+    totals = totals or {}
+    sales = sales or []
+    products = products or []
+    generated = _format_datetime(generated_at)
+
+    cupom = _company_header(columns)
+    cupom += f"{_line('=', columns)}\n"
+    cupom += f"{'RESUMO VENDAS DO DIA'.center(columns)}\n"
+    cupom += f"{_line('=', columns)}\n"
+    cupom += f"{_label_block('Operador', operator_name or 'Nao informado', columns)}\n"
+    cupom += f"{_label_block('Data', date_label, columns)}\n"
+    cupom += f"{_label_block('Gerado em', generated, columns)}\n"
+    cupom += _section("TOTAIS", columns)
+    cupom += f"{_fit(f'Vendas/operacoes: {int(sales_count or 0)}', columns)}\n"
+    cupom += f"{_row_money('Dinheiro', totals.get('cash', 0.0), columns)}\n"
+    if float(totals.get("cash_entries", 0.0) or 0.0):
+        cupom += f"{_row_money('Entradas caixa', totals.get('cash_entries', 0.0), columns)}\n"
+    if float(totals.get("cash_withdrawals", 0.0) or 0.0):
+        cupom += f"{_row_money('Sangrias', totals.get('cash_withdrawals', 0.0), columns)}\n"
+    cupom += f"{_row_money('Pix', totals.get('pix', 0.0), columns)}\n"
+    cupom += f"{_row_money('Cartao', totals.get('card', 0.0), columns)}\n"
+    cupom += f"{_row_money('Carne', totals.get('carne', 0.0), columns)}\n"
+    cupom += f"{_row_money('Vale Credito', totals.get('credit', 0.0), columns)}\n"
+    if float(totals.get("gift_card", 0.0) or 0.0):
+        cupom += f"{_row_money('Vale Presente', totals.get('gift_card', 0.0), columns)}\n"
+    cupom += f"{_row_money('Total geral', totals.get('all', 0.0), columns)}\n"
+
+    cupom += _section("PRODUTOS / ITENS", columns)
+    if products:
+        for item in products[:25]:
+            name = item.get("name") or "Produto"
+            qty = int(item.get("qty", 0) or 0)
+            total = float(item.get("total", 0.0) or 0.0)
+            cupom += f"{_fit(f'{qty}x {name}', columns)}\n"
+            cupom += f"{_row_money('Total item', total, columns)}\n"
+        if len(products) > 25:
+            cupom += f"{_fit(f'+ {len(products) - 25} item(ns)', columns)}\n"
+    else:
+        cupom += f"{_fit('Nenhum item vinculado encontrado.', columns)}\n"
+
+    cupom += _section("VENDAS", columns)
+    if sales:
+        for sale in sales[:30]:
+            sale_id = sale.get("sale_id")
+            label_id = f"#{sale_id}" if sale_id else "Operacao"
+            payment = _payment_label(sale.get("payment_method"))
+            created = _format_datetime(sale.get("created_at"))
+            total = float(sale.get("total", 0.0) or 0.0)
+            cupom += f"{_fit(f'{label_id} {created}', columns)}\n"
+            cupom += f"{_label_block('Forma', payment, columns)}\n"
+            cupom += f"{_row_money('Valor', total, columns)}\n"
+        if len(sales) > 30:
+            cupom += f"{_fit(f'+ {len(sales) - 30} venda(s)', columns)}\n"
+    else:
+        cupom += f"{_fit('Nenhuma venda encontrada.', columns)}\n"
+    cupom += f"{_line('-', columns)}\n"
+    return cupom
+
+
 def gerar_credito_cliente_texto(
     code,
     value,
@@ -397,6 +538,100 @@ def gerar_credito_cliente_texto(
     for line in _wrap_lines("Apresente este codigo no PDV para utilizar.", columns):
         cupom += f"{line}\n"
     for line in _wrap_lines("Saldo sujeito a consulta no sistema.", columns):
+        cupom += f"{line}\n"
+    cupom += f"{_line('-', columns)}\n"
+    return cupom
+
+
+def gerar_comprovante_devolucao_carne_texto(
+    sale_id,
+    return_value,
+    settled_value=0.0,
+    customer_name=None,
+    reason=None,
+    created_at=None,
+    settled_installments=None,
+    remaining_value=0.0,
+    columns=RECEIPT_COLUMNS_80MM,
+):
+    """Gera comprovante de devolução com baixa de parcelas do carnê."""
+    columns = _normalize_columns(columns)
+    created = _format_datetime(created_at)
+    settled_installments = settled_installments or []
+
+    cupom = _company_header(columns)
+    cupom += f"{_line('=', columns)}\n"
+    cupom += f"{'COMPROVANTE DEVOLUCAO CARNE'.center(columns)}\n"
+    cupom += f"{_line('=', columns)}\n"
+    cupom += f"{_label_block('Venda', f'#{sale_id}', columns)}\n"
+    cupom += f"{_label_block('Emissao', created, columns)}\n"
+    if customer_name:
+        cupom += f"{_label_block('Cliente', customer_name, columns)}\n"
+    if reason:
+        cupom += f"{_label_block('Motivo', reason, columns)}\n"
+    cupom += f"{_line('-', columns)}\n"
+    cupom += f"{_row_money('Valor devolvido', return_value, columns)}\n"
+    cupom += f"{_row_money('Baixado no carne', settled_value, columns)}\n"
+    cupom += f"{_row_money('Saldo carne venda', remaining_value, columns)}\n"
+    cupom += f"{_line('-', columns)}\n"
+    if settled_installments:
+        cupom += f"{_fit('Parcelas baixadas:', columns)}\n"
+        for row in settled_installments:
+            installment = f"{int(row.get('installment_no', 0) or 0)}/{int(row.get('installment_count', 0) or 0)}"
+            status = row.get("status") or ""
+            value = float(row.get("paid_value", 0.0) or 0.0)
+            cupom += f"{_fit(f'Parc. {installment} - {status}', columns)}\n"
+            cupom += f"{_row_money('Valor baixa', value, columns)}\n"
+    else:
+        for line in _wrap_lines("Nenhuma parcela em aberto foi encontrada para baixa.", columns):
+            cupom += f"{line}\n"
+    cupom += f"{_line('-', columns)}\n"
+    for line in _wrap_lines("Este comprovante registra a devolucao e a baixa financeira vinculada ao carne.", columns):
+        cupom += f"{line}\n"
+    cupom += f"{_line('-', columns)}\n"
+    return cupom
+
+
+def gerar_comprovante_pagamento_carne_texto(
+    receivable_id,
+    sale_id,
+    customer_name,
+    installment_no,
+    installment_count,
+    paid_value,
+    remaining_installment_value=0.0,
+    remaining_customer_installments=0,
+    remaining_customer_value=0.0,
+    paid_at=None,
+    paid_by=None,
+    columns=RECEIPT_COLUMNS_80MM,
+):
+    """Gera comprovante de pagamento de parcela do carnê."""
+    columns = _normalize_columns(columns)
+    paid_at_label = _format_datetime(paid_at)
+
+    cupom = _company_header(columns)
+    cupom += f"{_line('=', columns)}\n"
+    cupom += f"{'COMPROVANTE PAGAMENTO CARNE'.center(columns)}\n"
+    cupom += f"{_line('=', columns)}\n"
+    cupom += f"{_label_block('Recebivel', f'#{receivable_id}', columns)}\n"
+    if sale_id:
+        cupom += f"{_label_block('Venda', f'#{sale_id}', columns)}\n"
+    cupom += f"{_label_block('Emissao', paid_at_label, columns)}\n"
+    if customer_name:
+        cupom += f"{_label_block('Cliente', customer_name, columns)}\n"
+    if paid_by:
+        cupom += f"{_label_block('Recebido por', paid_by, columns)}\n"
+    cupom += f"{_line('-', columns)}\n"
+    cupom += f"{_fit(f'Parcela paga: {int(installment_no or 1)}/{int(installment_count or 1)}', columns)}\n"
+    cupom += f"{_row_money('Valor pago', paid_value, columns)}\n"
+    cupom += f"{_row_money('Saldo desta parcela', remaining_installment_value, columns)}\n"
+    cupom += f"{_line('-', columns)}\n"
+    cupom += f"{_fit('Situacao do cliente no carne:', columns)}\n"
+    cupom += f"{_fit(f'Parcelas em aberto: {int(remaining_customer_installments or 0)}', columns)}\n"
+    cupom += f"{_row_money('Total em aberto', remaining_customer_value, columns)}\n"
+    cupom += f"{_line('-', columns)}\n"
+    for line in _wrap_lines("Guarde este comprovante como registro do pagamento realizado.", columns):
         cupom += f"{line}\n"
     cupom += f"{_line('-', columns)}\n"
     return cupom

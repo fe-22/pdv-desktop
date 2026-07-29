@@ -12,7 +12,16 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QColor, QIcon, QCursor
+from app.core.activation import (
+    ActivationError,
+    build_activation_payload,
+    create_activation_link,
+    create_activation_token,
+    is_password_hash,
+    normalize_password_storage,
+)
 from app.core.config import settings  # <--- IMPORTAÇÃO ESSENCIAL PARA O BANCO CERTO
+from app.db.clients_schema import ensure_clients_schema
 
 class AdminPage(QWidget):
     def __init__(self, main_window):
@@ -146,7 +155,7 @@ class AdminPage(QWidget):
         
         # Tabela
         self.table_stores = QTableWidget(0, 8)
-        cols = ["ID", "Razão Social", "CNPJ", "Módulos Ativos", "Login", "Chave", "Validade", "Ações"]
+        cols = ["ID", "Razão Social", "CNPJ", "Módulos Ativos", "Login", "Chave Licença", "Validade", "Ações"]
         self.table_stores.setHorizontalHeaderLabels(cols)
         self.table_stores.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table_stores.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
@@ -232,6 +241,7 @@ class AdminPage(QWidget):
         self.chk_fro = QCheckBox("🚜 Frotas & Maquinário")
         self.chk_rh = QCheckBox("👥 RH & Ponto")
         self.chk_crm = QCheckBox("🤝 CRM & Agenda (WhatsApp)")
+        self.chk_salao = QCheckBox("💇 Salão de Beleza")
         
         mod_lay.addWidget(self.chk_vendas, 0, 0)
         mod_lay.addWidget(self.chk_fin, 0, 1)
@@ -240,6 +250,7 @@ class AdminPage(QWidget):
         mod_lay.addWidget(self.chk_fro, 1, 1)
         mod_lay.addWidget(self.chk_rh, 1, 2)
         mod_lay.addWidget(self.chk_crm, 2, 0)
+        mod_lay.addWidget(self.chk_salao, 2, 1)
         
         lay.addWidget(group_mod)
 
@@ -259,7 +270,7 @@ class AdminPage(QWidget):
         grid_sys.addWidget(QLabel("Login Admin:"), 0, 0); grid_sys.addWidget(self.inp_login, 0, 1)
         grid_sys.addWidget(QLabel("Senha Admin:"), 0, 2); grid_sys.addWidget(self.inp_pass, 0, 3)
         grid_sys.addWidget(QLabel("Validade Licença:"), 1, 0); grid_sys.addWidget(self.date_expiry, 1, 1)
-        grid_sys.addWidget(QLabel("Chave do Sistema:"), 1, 2); grid_sys.addWidget(self.inp_key, 1, 3)
+        grid_sys.addWidget(QLabel("Chave da Licença:"), 1, 2); grid_sys.addWidget(self.inp_key, 1, 3)
 
         lay.addWidget(group_sys)
 
@@ -387,20 +398,7 @@ class AdminPage(QWidget):
     # --- BANCO DE DADOS (SQLite Local) ---
     def check_database(self):
         """Cria/Verifica a tabela no banco oficial."""
-        # USA O CAMINHO CENTRALIZADO
-        conn = sqlite3.connect(settings.db_file_path)
-        cursor = conn.cursor()
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS clients (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                razao_social TEXT, nome_fantasia TEXT, cnpj TEXT, ie TEXT,
-                cep TEXT, endereco TEXT, numero TEXT, bairro TEXT, cidade TEXT, uf TEXT,
-                telefone TEXT, email TEXT, business_type TEXT, login TEXT UNIQUE, password TEXT,
-                license_key TEXT, expiry_date TEXT, status TEXT DEFAULT 'Ativo'
-            )
-        """)
-        conn.commit()
-        conn.close()
+        ensure_clients_schema()
 
     def handle_save(self):
         razao = self.inp_razao.text().strip()
@@ -425,13 +423,45 @@ class AdminPage(QWidget):
         if self.chk_fro.isChecked(): modules.append("frotas")
         if self.chk_rh.isChecked(): modules.append("rh")
         if self.chk_crm.isChecked(): modules.append("crm")
+        if self.chk_salao.isChecked(): modules.append("salao")
         
         modules_string = ",".join(modules)
+        expiry_date = self.date_expiry.date().toString("yyyy-MM-dd")
+        client_data = {
+            "razao_social": razao,
+            "nome_fantasia": self.inp_fantasia.text(),
+            "cnpj": self.inp_cnpj.text(),
+            "ie": self.inp_ie.text(),
+            "cep": self.inp_cep.text(),
+            "endereco": self.inp_logradouro.text(),
+            "numero": self.inp_num.text(),
+            "bairro": self.inp_bairro.text(),
+            "cidade": self.inp_cidade.text(),
+            "uf": self.inp_uf.text(),
+            "telefone": self.inp_fone.text(),
+            "email": self.inp_email.text(),
+            "business_type": modules_string,
+            "login": login,
+            "license_key": formatted_key,
+            "expiry_date": expiry_date,
+            "status": "Ativo",
+        }
 
         try:
+            payload = build_activation_payload(client_data, password=pwd)
+            activation_link = create_activation_link(create_activation_token(payload))
+            self.check_database()
             # USA O CAMINHO CENTRALIZADO
             conn = sqlite3.connect(settings.db_file_path)
             cursor = conn.cursor()
+            existing = cursor.execute(
+                "SELECT id FROM clients WHERE lower(trim(login)) = lower(trim(?))",
+                (login,),
+            ).fetchone()
+            if existing:
+                conn.close()
+                QMessageBox.warning(self, "Erro", "Login já existe!")
+                return
             cursor.execute("""
                 INSERT INTO clients (
                     razao_social, nome_fantasia, cnpj, ie, 
@@ -443,18 +473,32 @@ class AdminPage(QWidget):
                 self.inp_cep.text(), self.inp_logradouro.text(), self.inp_num.text(),
                 self.inp_bairro.text(), self.inp_cidade.text(), self.inp_uf.text(),
                 self.inp_fone.text(), self.inp_email.text(),
-                modules_string, login, pwd, formatted_key, self.date_expiry.date().toString("yyyy-MM-dd")
+                modules_string, login, payload["password_hash"], formatted_key, expiry_date
             ))
             conn.commit()
             conn.close()
-            
-            QMessageBox.information(self, "Sucesso", f"Unidade {razao} cadastrada com sucesso!")
+
+            QApplication.clipboard().setText(activation_link)
+            msg = (
+                f"Unidade {razao} cadastrada com sucesso!\n\n"
+                "O link de ativacao foi copiado para a area de transferencia.\n"
+                "Envie esse link junto com a senha inicial combinada com o cliente.\n"
+                "A chave da licenca nao ativa uma instalacao nova sozinha."
+            )
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Information)
+            box.setWindowTitle("Sucesso")
+            box.setText(msg)
+            box.setDetailedText(activation_link)
+            box.exec()
             self.tabs.setCurrentIndex(0)
             self.load_clients()
             self.inp_login.clear(); self.inp_pass.clear()
             
         except sqlite3.IntegrityError:
              QMessageBox.warning(self, "Erro", "Login já existe!")
+        except ActivationError as e:
+            QMessageBox.warning(self, "Erro", str(e))
         except Exception as e:
             QMessageBox.critical(self, "Erro", f"Falha ao salvar: {e}")
 
@@ -463,6 +507,7 @@ class AdminPage(QWidget):
         filter_txt = self.input_search.text().lower()
         
         try:
+            self.check_database()
             # USA O CAMINHO CENTRALIZADO
             conn = sqlite3.connect(settings.db_file_path)
             cursor = conn.cursor()
@@ -493,20 +538,63 @@ class AdminPage(QWidget):
                 for i, val in enumerate(row_data):
                     self.table_stores.setItem(row, i, QTableWidgetItem(str(val)))
                 
-                # Botão Excluir
+                # Botões de link e exclusão
+                btn_link = QPushButton("🔗")
+                btn_link.setToolTip("Copiar link de ativação")
+                btn_link.setStyleSheet("background: #2980b9; color: white; border-radius: 4px; font-weight: bold;")
+                btn_link.setFixedSize(30, 30)
+                cid = row_data[0]
+                btn_link.clicked.connect(lambda _, c=cid: self.copy_activation_link(c))
+
                 btn_del = QPushButton("🗑️")
                 btn_del.setStyleSheet("background: #c0392b; color: white; border-radius: 4px; font-weight: bold;")
                 btn_del.setFixedSize(30, 30)
-                cid = row_data[0]
                 btn_del.clicked.connect(lambda _, c=cid: self.delete_client(c))
                 
                 container = QWidget()
                 h = QHBoxLayout(container); h.setContentsMargins(5,2,5,2); h.setAlignment(Qt.AlignCenter)
+                h.addWidget(btn_link)
                 h.addWidget(btn_del)
                 self.table_stores.setCellWidget(row, 7, container)
                 
         except Exception as e:
             print(f"Erro load: {e}")
+
+    def copy_activation_link(self, cid):
+        try:
+            self.check_database()
+            conn = sqlite3.connect(settings.db_file_path)
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM clients WHERE id = ?", (cid,))
+            row = cursor.fetchone()
+            if not row:
+                conn.close()
+                QMessageBox.warning(self, "Ativação", "Cliente não encontrado.")
+                return
+
+            data = dict(row)
+            password_value = str(data.get("password") or "")
+            password_hash = normalize_password_storage(password_value)
+            if not is_password_hash(password_value):
+                cursor.execute("UPDATE clients SET password = ? WHERE id = ?", (password_hash, cid))
+                conn.commit()
+            conn.close()
+
+            payload = build_activation_payload(data, password_hash=password_hash)
+            activation_link = create_activation_link(create_activation_token(payload))
+            QApplication.clipboard().setText(activation_link)
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Information)
+            box.setWindowTitle("Link de ativação")
+            box.setText("Link de ativação copiado para a área de transferência.")
+            box.setInformativeText("Envie esse link para a instalação e informe a senha inicial ao cliente por canal seguro.")
+            box.setDetailedText(activation_link)
+            box.exec()
+        except ActivationError as e:
+            QMessageBox.warning(self, "Ativação", str(e))
+        except Exception as e:
+            QMessageBox.critical(self, "Ativação", f"Falha ao gerar link: {e}")
 
     def delete_client(self, cid):
         if QMessageBox.question(self, 'Excluir', "Confirmar exclusão?", QMessageBox.Yes|QMessageBox.No) == QMessageBox.Yes:

@@ -9,7 +9,7 @@ from reportlab.lib.utils import ImageReader
 class PDFGenerator:
     
     @staticmethod
-    def _draw_header(c, title, empresa_nome="FTHEC ERP SYSTEM"):
+    def _draw_header(c, title, empresa_nome="FTHEC ERP Enterprise"):
         """Função auxiliar para desenhar cabeçalho padrão em todos os documentos"""
         width, height = A4
         # Fundo do cabeçalho
@@ -172,7 +172,7 @@ class PDFGenerator:
         c.setFillColor(colors.black)
         c.setFont("Helvetica-Oblique", 8)
         c.drawString(50, y-10, "Responsável Técnico - CRQ IV Região")
-        c.drawString(50, y-20, "Documento assinado digitalmente pelo sistema FTHEC ERP")
+        c.drawString(50, y-20, "Documento assinado digitalmente pelo sistema FTHEC ERP Enterprise")
         
         c.save()
         return os.path.abspath(filename)
@@ -191,7 +191,7 @@ class PDFGenerator:
         c = canvas.Canvas(filename, pagesize=A4)
         
         # Dados padrão
-        emp = dados_empresa or {"razao_social": "FTHEC ERP", "cnpj": "00.000.000/0001-00"}
+        emp = dados_empresa or {"razao_social": "FTHEC ERP Enterprise", "cnpj": "00.000.000/0001-00"}
         cli = dados_cliente or {"nome": "Consumidor Final"}
         lista_itens = itens or []
 
@@ -215,20 +215,51 @@ class PDFGenerator:
         
         c.setFont("Helvetica", 10)
         total_geral = 0
+
+        def _to_float(value, default=0.0):
+            try:
+                if isinstance(value, (int, float)):
+                    return float(value)
+                text = str(value or "").strip().replace("R$", "").replace(" ", "")
+                if not text:
+                    return default
+                if "," in text:
+                    text = text.replace(".", "").replace(",", ".")
+                return float(text)
+            except Exception:
+                return default
+
+        def _format_decimal(value, decimals=2):
+            text = f"{float(value):,.{decimals}f}"
+            return text.replace(",", "X").replace(".", ",").replace("X", ".")
+
+        def _format_quantity(value):
+            text = _format_decimal(value, 3)
+            return text.rstrip("0").rstrip(",")
+
+        def _format_money(value):
+            return f"R$ {_format_decimal(value, 2)}"
         
         for item in lista_itens:
             nome = item.get('name', item.get('nome', 'Item'))
-            qtd = item.get('qty', item.get('qtd', 1))
-            preco = item.get('price', item.get('preco', 0))
+            qtd = _to_float(item.get('qty', item.get('qtd', 1)), 1)
+            preco = _to_float(item.get('price', item.get('preco', 0)), 0)
+            unidade = str(item.get('unit', item.get('unidade', '')) or '').strip()
             descricao = (item.get('descricao') or "").strip()
             foto = (item.get('foto') or item.get('photo_path') or "").strip()
             sub = qtd * preco
             total_geral += sub
+            qtd_label = _format_quantity(qtd)
+            if unidade:
+                qtd_label = f"{qtd_label} {unidade}"
+            preco_label = _format_money(preco)
+            if unidade:
+                preco_label = f"{preco_label}/{unidade}"
             
             c.drawString(50, y, str(nome)[:40])
-            c.drawString(300, y, str(qtd))
-            c.drawString(380, y, f"{preco:.2f}")
-            c.drawString(480, y, f"{sub:.2f}")
+            c.drawString(300, y, qtd_label[:12])
+            c.drawString(380, y, preco_label[:16])
+            c.drawString(480, y, _format_money(sub))
             y -= 20
 
             if descricao:
@@ -254,7 +285,7 @@ class PDFGenerator:
         c.line(40, y, 560, y)
         y -= 20
         c.setFont("Helvetica-Bold", 14)
-        c.drawRightString(520, y, f"TOTAL: R$ {total_geral:.2f}")
+        c.drawRightString(520, y, f"TOTAL: {_format_money(total_geral)}")
         
         c.save()
         return os.path.abspath(filename)
@@ -286,29 +317,28 @@ def gerar_pdf_os(dados_empresa=None, dados_cliente=None, itens=None):
 
     # Compatibilidade com chamadas antigas que enviam um dicionário único da OS
     # Ex.: gerar_pdf_os({"numero": "...", "cliente": "...", "equipamento": "...", ...})
-        if isinstance(dados_empresa, dict) and dados_cliente is None and itens is None:
-            dados_os = dados_empresa
-            preco_item = _parse_brl_to_float(dados_os.get("total", 0))
-            descricao = (dados_os.get("descricao") or "").strip()
-            vehicle_info = (dados_os.get("vehicle_info") or "").strip()
-            phone_info = (dados_os.get("phone_info") or "").strip()
-            detalhe_extra = descricao
-            if vehicle_info:
-                detalhe_extra = f"{detalhe_extra}\nVeículo: {vehicle_info}" if detalhe_extra else f"Veículo: {vehicle_info}"
-            if phone_info:
-                detalhe_extra = f"{detalhe_extra}\nCelular: {phone_info}" if detalhe_extra else f"Celular: {phone_info}"
-            valor_servico = _extract_valor_from_descricao(descricao, ["serviço", "servico", "mão de obra", "mao de obra"])
-            valor_pecas = _extract_valor_from_descricao(descricao, ["peças", "pecas", "peça", "peca"])
-
+    if isinstance(dados_empresa, dict) and dados_cliente is None and itens is None:
+        dados_os = dados_empresa
+        preco_item = _parse_brl_to_float(dados_os.get("total", 0))
+        descricao = (dados_os.get("descricao") or "").strip()
+        vehicle_info = (dados_os.get("vehicle_info") or "").strip()
+        phone_info = (dados_os.get("phone_info") or "").strip()
+        detalhe_extra = descricao
+        if vehicle_info:
+            detalhe_extra = f"{detalhe_extra}\nVeículo: {vehicle_info}" if detalhe_extra else f"Veículo: {vehicle_info}"
+        if phone_info:
+            detalhe_extra = f"{detalhe_extra}\nCelular: {phone_info}" if detalhe_extra else f"Celular: {phone_info}"
+        valor_servico = _extract_valor_from_descricao(descricao, ["serviço", "servico", "mão de obra", "mao de obra"])
+        valor_pecas = _extract_valor_from_descricao(descricao, ["peças", "pecas", "peça", "peca"])
         itens_os = []
         if valor_servico is not None:
-                itens_os.append({
-                    "nome": "Serviço",
-                    "qtd": 1,
-                    "preco": valor_servico,
-                    "descricao": detalhe_extra,
-                    "foto": dados_os.get("photo_path", ""),
-                })
+            itens_os.append({
+                "nome": "Serviço",
+                "qtd": 1,
+                "preco": valor_servico,
+                "descricao": detalhe_extra,
+                "foto": dados_os.get("photo_path", ""),
+            })
         if valor_pecas is not None:
             itens_os.append({
                 "nome": "Peças",
@@ -318,15 +348,15 @@ def gerar_pdf_os(dados_empresa=None, dados_cliente=None, itens=None):
                 "foto": "",
             })
         if not itens_os:
-                itens_os = [{
-                    "nome": dados_os.get("equipamento", "Item/Serviço"),
-                    "qtd": 1,
-                    "preco": preco_item,
-                    "descricao": detalhe_extra,
-                    "foto": dados_os.get("photo_path", ""),
-                }]
+            itens_os = [{
+                "nome": dados_os.get("equipamento", "Item/Serviço"),
+                "qtd": 1,
+                "preco": preco_item,
+                "descricao": detalhe_extra,
+                "foto": dados_os.get("photo_path", ""),
+            }]
 
-        empresa = {"razao_social": "FTHEC ERP", "cnpj": "00.000.000/0001-00"}
+        empresa = {"razao_social": "FTHEC ERP Enterprise", "cnpj": "00.000.000/0001-00"}
         cliente = {"nome": dados_os.get("cliente", "Consumidor Final")}
         return PDFGenerator.gerar_orcamento_b2b(empresa, cliente, itens_os)
 

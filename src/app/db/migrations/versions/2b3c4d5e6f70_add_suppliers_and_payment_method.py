@@ -1,9 +1,27 @@
-"""
-AUTO-GERADO: stub criado a partir de 2b3c4d5e6f70_add_suppliers_and_payment_method.cpython-314.pyc.
+"""recovered no-op for suppliers and payment method
 
-⚠️ O código-fonte original (.py) não estava presente no backup enviado.
-Este arquivo foi gerado apenas para recriar a estrutura do projeto e destravar imports.
-Substitua pelo código original recuperado (Git/backup/OneDrive/VS Code Local History).
+Revision ID: 2b3c4d5e6f70
+Revises: 0eed094cc00b
+Create Date: 2026-02-10
+
+This source file was recovered as an empty stub. The actual schema changes
+referenced by its filename are already represented by revisions 378043ba77c0
+and 0eed094cc00b, so this revision only preserves Alembic history.
 """
 
-# TODO: recuperar implementação original.
+from typing import Sequence, Union
+
+
+# revision identifiers, used by Alembic.
+revision: str = "2b3c4d5e6f70"
+down_revision: Union[str, None] = "0eed094cc00b"
+branch_labels: Union[str, Sequence[str], None] = None
+depends_on: Union[str, Sequence[str], None] = None
+
+
+def upgrade() -> None:
+    pass
+
+
+def downgrade() -> None:
+    pass

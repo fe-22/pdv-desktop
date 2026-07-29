@@ -1,9 +1,27 @@
-"""
-AUTO-GERADO: stub criado a partir de d5f233275afb_add_payment_method_to_sales.cpython-314.pyc.
+"""recovered no-op for payment method
 
-⚠️ O código-fonte original (.py) não estava presente no backup enviado.
-Este arquivo foi gerado apenas para recriar a estrutura do projeto e destravar imports.
-Substitua pelo código original recuperado (Git/backup/OneDrive/VS Code Local History).
+Revision ID: d5f233275afb
+Revises: c0ffee000001
+Create Date: 2026-02-10
+
+This source file was recovered as an empty stub. The payment_method schema
+change is represented by revision 0eed094cc00b, so this revision only
+preserves Alembic history.
 """
 
-# TODO: recuperar implementação original.
+from typing import Sequence, Union
+
+
+# revision identifiers, used by Alembic.
+revision: str = "d5f233275afb"
+down_revision: Union[str, None] = "c0ffee000001"
+branch_labels: Union[str, Sequence[str], None] = None
+depends_on: Union[str, Sequence[str], None] = None
+
+
+def upgrade() -> None:
+    pass
+
+
+def downgrade() -> None:
+    pass

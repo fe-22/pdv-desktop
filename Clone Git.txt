@@ -1,0 +1,183 @@
+Clone Git 
+Abra o terminal ou PowerShell
+Vá para a pasta onde quer salvar o projeto:
+https://github.com/KevinBertolini12/erp-pdv-desktop-python
+
+git clone https://github.com/KevinBertolini12/erp-pdv-desktop-python.git
+
+
+$env:PYTHONPATH="src"
+python -m app.main
+
+
+.\.venv\Scripts\Activate.ps1
+python -m venv .venv
+
+$env:PYTHONPATH="src"
+python -m app.main
+
+taskkill /F /IM python.exe /T
+taskkill /F /IM pythonw.exe /T
+
+admin
+
+Usuário: fthec_master
+•
+Senha: fthec_masterkey
+
+usuário master fthec_master e senha fthec_masterkey, além de trocar o role interno para fthec_master em toda a navegação. Depois valido
+
+
+PriStilo
+
+PriStilo01
+
+
+•
+usuário fixo: admin
+•
+
+Histórico de Vendas e auditoria de Perfomermace
+
+Itens da venda
+
+esse ainda estão escuros 
+
+
+
+•
+App local: PyInstaller para transformar o sistema em executável.
+•
+Instalador: Inno Setup ou NSIS para criar um instalador profissional.
+•
+Link de distribuição: GitHub Releases, site próprio, Cloudflare R2/S3, ou uma página simples hospedada no Render.
+•
+Atualização: o app consulta um version.json online e avisa quando houver nova versão.
+•
+Banco local: salvar em %LOCALAPPDATA%\FTHEC ERP\storage.db, não dentro da pasta do projeto.
+•
+Segurança: assinar o .exe no futuro para reduzir alerta do Windows SmartScreen.
+
+
+FTHEC_ERP_Setup_0.1.0
+
+C:\Users\Usuário\oneDrive\erp-pdv-descktop-python\dist\installer\FTHEC_ERP_Setup_0.1.0.exe
+
+ta\Local\Programs\FTHEC ERP\FTHEC_ERP.exe
+[32;1mLength        : [0m21720472
+[32;1mLastWriteTime : [0m28/05/2026 17:47:46
+
+
+C:\Users\Usuário\AppData\Local\Programs\FTHEC ERP\FTHEC_ERP.exe.
+
+
+
+Instalador;
+C:\Users\Usuário\OneDrive\erp-pdv-desktop-python\dist\installer\FTHEC_ERP_Setup_0.1.0.exe
+
+
+Determining language code pages
+
+
+Determining language code pages
+file:///C:/%5CUsers%5CUsu%C3%A1rio%5COneDrive%5Cerp-pdv-desktop-python%5Cdist%5Cinstaller%5CFTHEC_ERP_Setup_0.1.0.exe
+
+
+
+C:\Users\Usuário\OneDrive\erp-pdv-desktop-python\dist\installer
+
+
+MakeMy
+MakeMy123
+
+17D5-BF3C-10D8-7618
+
+
+
+cd C:\Users\Usuário\OneDrive\ws_fthec
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+$env:APP_ENV="development"
+$env:DATABASE_URL=""
+python manage.py migrate
+python manage.py runserver
+
+
+
+deactivate
+cd ..
+.\venv\Scripts\Activate.ps1
+python manage.py runserve
+
+
+cd "C:\Users\Usuário\OneDrive\erp-pdv-desktop-python"
+.\.venv\Scripts\Activate.ps1
+$env:PYTHONPATH="src"
+python -m app.main
+
+
+cd C:\Users\Usuário\OneDrive\erp-pdv-desktop-python
+$env:PYTHONPATH="src"
+python -m app.main
+
+
+
+
+
+
+
+
+
+
+
+.\.venv\Scripts\python.exe -m app.main
+
+
+RafaCortes
+RafaCortes123
+
+
+shop
+shop2025
+
+
+https://1drv.ms/u/c/26933849f5022961/IQCsCdQi7CMAQ7YUaT52X_eFAfHS4y8JqHT61O2Fk77zNQM?e=sCJea1
+
+
+Fthec Globus ERP v5.0 Enterprise
+
+
+
+Shop 25
+https://fthec.com.br/instalar?token=fthec1.eyJiYWlycm8iOiJDRU5UUk8iLCJidXNpbmVzc190eXBlIjoidmVuZGFzLGZpbmFuY2Vpcm8sZXN0b3F1ZSxmaXNjYWwsZnJvdGFzLHJoLGNybSxzYWxhbyIsImNlcCI6IjM3MjAwMDEwIiwiY2lkYWRlIjoiTEFWUkFTIiwiY25waiI6IjYzLjkwOC40OTYvMDAwMS0xNiIsImVtYWlsIjoiIiwiZW5kZXJlY28iOiJET1VUT1IgTUVMTyBWSUFOQSIsImV4cGlyeV9kYXRlIjoiMjAyNi0wNy0xNyIsImllIjoiIiwiaW0iOiIiLCJpc3N1ZWRfYXQiOiIyMDI2LTA2LTE4VDEzOjA2OjQ4KzAwOjAwIiwibGljZW5zZV9rZXkiOiIyRTMzLURBQzAtNjZGNC0zM0JGIiwibG9naW4iOiJzaG9wIiwibm9tZV9mYW50YXNpYSI6IlNIT1AgMjAgRSAyNSBMQVZSQVMgTFREQSIsIm51bWVybyI6IjEyNCIsInBhc3N3b3JkX2hhc2giOiIkMmIkMTIkYU5nUVAyNFVubHhJazBUTEMwd0ZQT0w0bTFibUtlVXExZTR6RlJ2VWRsNkRIbEFVamtzVUciLCJyYXphb19zb2NpYWwiOiJTSE9QIDIwIEUgMjUgTEFWUkFTIExUREEiLCJzdGF0dXMiOiJBdGl2byIsInRlbGVmb25lIjoiMzU5ODEzOTU5OCIsInVmIjoiTUciLCJ2ZXJzaW9uIjoxfQ.jzEAl0wiL55PzE8dxqvP60NXNM8R2U_fMOG2-Oh6V_Q
+
+
+RafaCortes
+https://fthec.com.br/instalar?token=fthec1.eyJiYWlycm8iOiJKZCBUdXDDoyIsImJ1c2luZXNzX3R5cGUiOiJ2ZW5kYXMsZmluYW5jZWlybyxlc3RvcXVlLHJoLGNybSxzYWxhbyIsImNlcCI6IjA5ODMxNTIwIiwiY2lkYWRlIjoiU8OjbyBCZXJuYXJkbyBkbyBjYW1wbyIsImNucGoiOiIiLCJlbWFpbCI6IiIsImVuZGVyZWNvIjoiQXYgaGVyaXF1ZSByb3NhIiwiZXhwaXJ5X2RhdGUiOiIyMDI3LTA3LTE3IiwiaWUiOiIiLCJpbSI6IiIsImlzc3VlZF9hdCI6IjIwMjYtMDYtMThUMTM6MDc6MzYrMDA6MDAiLCJsaWNlbnNlX2tleSI6IkY0ODgtRDI0Ni04RTgyLTkzNTgiLCJsb2dpbiI6IlJhZmFDb3J0ZXMiLCJub21lX2ZhbnRhc2lhIjoiUmFmYSBDb3J0ZXMiLCJudW1lcm8iOiI3MDAsMDAiLCJwYXNzd29yZF9oYXNoIjoiJDJiJDEyJHhmbzFYOW83clYzcGNiakNiaW1vd3V0S1FzVGc0SVFMV0Y1aEE5TnB0aGNpYjJGam40d1RXIiwicmF6YW9fc29jaWFsIjoiUmFmYSBDb3J0ZXMiLCJzdGF0dXMiOiJBdGl2byIsInRlbGVmb25lIjoiMTE5MzI2MzMxODAiLCJ1ZiI6InNwIiwidmVyc2lvbiI6MX0.5jfVOJbGPiFTbrl0iJCiIUexvYU4wuJa44RqcGCueeM
+
+
+
+
+9870791609796
+
+
+ArtFinal
+ArtFinal1
+
+
+python src\app\main.py
+.\.venv\Scripts\python.exe src\app\main.py
+
+
+[32;1mFreeGB : [0m113,3
+[32;1mUsedGB : [0m362,86
+
+
+Tamanho:
+•
+Instalador: 78,92 MB
+•
+Aplicação instalada/descompactada: aproximadamente 244,82 MB
+•
+Recomendado para instalar com folga: 500 MB livres
+Seu disco C: está com 113,3 GB livres, então tem espaço suficiente

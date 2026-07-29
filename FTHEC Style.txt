@@ -1,0 +1,53 @@
+FTHEC Style
+│
+├── Frontend (Next.js)
+├── API (FastAPI)
+├── Painel Administrativo
+├── IA Consultora de Moda
+├── API Melhor Envio
+├── WhatsApp
+└── Banco PostgreSQL
+
+
+FTHEC Style
+│
+├── backend
+│   ├── app
+│   │   ├── api
+│   │   ├── models
+│   │   ├── schemas
+│   │   ├── services
+│   │   ├── repositories
+│   │   ├── core
+│   │   ├── utils
+│   │   └── main.py
+│   │
+│   ├── tests
+│   ├── requirements.txt
+│   └── .env
+│
+├── frontend
+│
+├── database
+│
+├── docs
+│
+└── Docker
+
+
+services
+│
+├── openai_service.py
+├── freight_service.py
+├── whatsapp_service.py
+├── email_service.py
+├── product_service.py
+├── category_service.py
+├── customer_service.py
+└── recommendation_service.py
+
+
+Vitrine Virtual com finalização de venda por watts atendimento por uma consultora, chatbot como personal style.... Biblioteca IA gratuita 
+
+
+uvicorn app.main:app --reload

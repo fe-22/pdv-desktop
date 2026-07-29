@@ -78,7 +78,7 @@ def notify_if_update_available(parent=None) -> None:
     message = QMessageBox(parent)
     message.setIcon(QMessageBox.Information)
     message.setWindowTitle("Atualizacao disponivel")
-    text = f"Existe uma nova versao do FTHEC ERP: {update.version}."
+    text = f"Existe uma nova versao do FTHEC ERP Enterprise: {update.version}."
     if update.notes:
         text += f"\n\nNotas:\n{update.notes}"
     if update.mandatory:

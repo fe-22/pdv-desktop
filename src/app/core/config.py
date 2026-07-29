@@ -1,5 +1,6 @@
 import os
 import shutil
+import sys
 from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field
@@ -96,6 +97,8 @@ class Settings(BaseSettings):
     api_port: int = Field(default=8765, validation_alias="API_PORT")
     api_base_url: str = Field(default="http://127.0.0.1:8765", validation_alias="API_BASE_URL")
     update_manifest_url: str | None = Field(default=None, validation_alias="UPDATE_MANIFEST_URL")
+    activation_base_url: str = Field(default="https://fthec.com.br/instalar", validation_alias="ACTIVATION_BASE_URL")
+    activation_secret: str = Field(default="fthec-local-activation-v1", validation_alias="FTHEC_ACTIVATION_SECRET")
     app_data_dir_override: str | None = Field(default=None, validation_alias="FTHEC_DATA_DIR")
     
     # URL usada pelo SQLAlchemy (Async)
@@ -145,10 +148,34 @@ settings = Settings()
 
 
 def legacy_db_candidates() -> list[Path]:
-    return [
-        Path(PROJECT_ROOT) / "storage.db",
-        Path(PROJECT_ROOT) / "test.db",
-    ]
+    candidates: list[Path] = []
+    if getattr(sys, "frozen", False):
+        bundle_dir = Path(getattr(sys, "_MEIPASS", ""))
+        if str(bundle_dir):
+            candidates.extend(
+                [
+                    bundle_dir / "seed" / "storage.db",
+                    bundle_dir / "storage.db",
+                ]
+            )
+
+    candidates.extend(
+        [
+            Path(PROJECT_ROOT) / "release" / "seed" / "storage.db",
+            Path(PROJECT_ROOT) / "storage.db",
+            Path(PROJECT_ROOT) / "test.db",
+        ]
+    )
+
+    unique_candidates: list[Path] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        key = os.path.abspath(str(candidate))
+        if key in seen:
+            continue
+        seen.add(key)
+        unique_candidates.append(candidate)
+    return unique_candidates
 
 
 def ensure_app_data_layout() -> None:

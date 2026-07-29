@@ -29,10 +29,15 @@ class ApiClient:
 
     def create_product(self, name: str, sku: str | None = None, price: float = 0.0, 
                        cost_price: float = 0.0, stock_qty: float = 0.0, 
-                       min_stock: float = 0.0, product_type: str = "product", 
+                       min_stock: float = 0.0, product_type: str | None = None,
+                       type: str | None = None,
                        ncm_code: str | None = None, ipi_rate: float = 0.0,
                        photo_path: str | None = None,
                        icms_rate: float = 0.0,
+                       category: str | None = None,
+                       brand: str | None = None,
+                       collection: str | None = None,
+                       attributes: str | None = None,
                        grade: str | None = None,
                        color: str | None = None,
                        has_grade: bool = False,
@@ -47,11 +52,15 @@ class ApiClient:
             "cost_price": cost_price,
             "stock_qty": stock_qty,
             "min_stock": min_stock,
-            "type": product_type,
+            "type": type or product_type or "product",
             "ncm_code": ncm_code,
             "ipi_rate": ipi_rate,
             "photo_path": photo_path,
             "icms_rate": icms_rate,
+            "category": category,
+            "brand": brand,
+            "collection": collection,
+            "attributes": attributes,
             "grade": grade,
             "color": color,
             "has_grade": bool(has_grade),
@@ -76,10 +85,13 @@ class ApiClient:
         r = self.client.delete(f"/products/{product_id}", headers=self._auth_headers())
         r.raise_for_status()
 
-    def adjust_stock(self, product_id: int, delta: int, reason: str) -> dict:
+    def adjust_stock(self, product_id: int, delta: int, reason: str, grade: str | None = None) -> dict:
+        payload = {"delta": int(delta), "reason": reason}
+        if grade:
+            payload["grade"] = grade
         r = self.client.post(
             f"/products/{product_id}/stock",
-            json={"delta": int(delta), "reason": reason},
+            json=payload,
             headers=self._auth_headers(),
         )
         r.raise_for_status()
@@ -116,6 +128,11 @@ class ApiClient:
             if e.response.status_code == 405:
                 print("⚠️ Erro 405: Rota /sales não aceita GET. Verifique o router no backend.")
             return []
+
+    def delete_sale(self, sale_id: int) -> dict:
+        r = self.client.delete(f"/sales/{int(sale_id)}", headers=self._auth_headers())
+        r.raise_for_status()
+        return r.json()
 
     def exchange_sale_item(
         self,
@@ -189,5 +206,103 @@ class ApiClient:
 
     def delete_supplier(self, supplier_id: int) -> dict:
         r = self.client.delete(f"/suppliers/{supplier_id}")
+        r.raise_for_status()
+        return r.json()
+
+    # -------- beauty salon --------
+    def list_beauty_professionals(self) -> list[dict]:
+        r = self.client.get("/beauty/professionals", headers=self._auth_headers())
+        r.raise_for_status()
+        return r.json()
+
+    def create_beauty_professional(self, data: dict) -> dict:
+        r = self.client.post("/beauty/professionals", json=data, headers=self._auth_headers())
+        r.raise_for_status()
+        return r.json()
+
+    def update_beauty_professional(self, professional_id: int, data: dict) -> dict:
+        r = self.client.put(f"/beauty/professionals/{professional_id}", json=data, headers=self._auth_headers())
+        r.raise_for_status()
+        return r.json()
+
+    def delete_beauty_professional(self, professional_id: int) -> dict:
+        r = self.client.delete(f"/beauty/professionals/{professional_id}", headers=self._auth_headers())
+        r.raise_for_status()
+        return r.json()
+
+    def list_beauty_services(self) -> list[dict]:
+        r = self.client.get("/beauty/services", headers=self._auth_headers())
+        r.raise_for_status()
+        return r.json()
+
+    def create_beauty_service(self, data: dict) -> dict:
+        r = self.client.post("/beauty/services", json=data, headers=self._auth_headers())
+        r.raise_for_status()
+        return r.json()
+
+    def update_beauty_service(self, service_id: int, data: dict) -> dict:
+        r = self.client.put(f"/beauty/services/{service_id}", json=data, headers=self._auth_headers())
+        r.raise_for_status()
+        return r.json()
+
+    def delete_beauty_service(self, service_id: int) -> dict:
+        r = self.client.delete(f"/beauty/services/{service_id}", headers=self._auth_headers())
+        r.raise_for_status()
+        return r.json()
+
+    def list_beauty_payments(self, start_date: str | None = None, end_date: str | None = None) -> list[dict]:
+        params = {}
+        if start_date:
+            params["start_date"] = start_date
+        if end_date:
+            params["end_date"] = end_date
+        r = self.client.get("/beauty/payments", params=params, headers=self._auth_headers())
+        r.raise_for_status()
+        return r.json()
+
+    def create_beauty_payment(self, data: dict) -> dict:
+        r = self.client.post("/beauty/payments", json=data, headers=self._auth_headers())
+        r.raise_for_status()
+        return r.json()
+
+    def delete_beauty_payment(self, payment_id: int) -> dict:
+        r = self.client.delete(f"/beauty/payments/{payment_id}", headers=self._auth_headers())
+        r.raise_for_status()
+        return r.json()
+
+    def list_beauty_appointments(self, appointment_date: str) -> list[dict]:
+        r = self.client.get(
+            "/beauty/appointments",
+            params={"appointment_date": appointment_date},
+            headers=self._auth_headers(),
+        )
+        r.raise_for_status()
+        return r.json()
+
+    def list_beauty_appointments_range(self, start_date: str, end_date: str) -> list[dict]:
+        r = self.client.get(
+            "/beauty/appointments",
+            params={"start_date": start_date, "end_date": end_date},
+            headers=self._auth_headers(),
+        )
+        r.raise_for_status()
+        return r.json()
+
+    def create_beauty_appointment(self, data: dict) -> dict:
+        r = self.client.post("/beauty/appointments", json=data, headers=self._auth_headers())
+        r.raise_for_status()
+        return r.json()
+
+    def update_beauty_appointment_status(self, appointment_id: int, status: str) -> dict:
+        r = self.client.patch(
+            f"/beauty/appointments/{appointment_id}/status",
+            json={"status": status},
+            headers=self._auth_headers(),
+        )
+        r.raise_for_status()
+        return r.json()
+
+    def delete_beauty_appointment(self, appointment_id: int) -> dict:
+        r = self.client.delete(f"/beauty/appointments/{appointment_id}", headers=self._auth_headers())
         r.raise_for_status()
         return r.json()

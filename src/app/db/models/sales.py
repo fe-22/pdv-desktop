@@ -44,6 +44,7 @@ class SaleItem(Base):
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), nullable=False)
     qty: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_price: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default="0")
+    product_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     size: Mapped[str | None] = mapped_column(String(40), nullable=True)
     color: Mapped[str | None] = mapped_column(String(40), nullable=True)
 

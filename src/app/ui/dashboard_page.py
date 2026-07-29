@@ -65,6 +65,7 @@ class DashboardPage(QWidget):
             self.bus.subscribe("products_changed", self.refresh)
             self.bus.subscribe("stock_changed", self.refresh)
             self.bus.subscribe("sale_finalized", self.refresh)
+            self.bus.subscribe("receivables_changed", self.refresh)
 
         self.main_layout = QVBoxLayout(self)
         self.main_layout.setContentsMargins(20, 20, 20, 20)
@@ -145,10 +146,24 @@ class DashboardPage(QWidget):
         else:
             self.card_main = _card("Vendas Hoje", "R$ 0,00")
             self.card_ticket = _card("Ticket Médio", "R$ 0,00")
+            self.card_qty_sold = _card("Qtd. Vendida", "0")
             self.card_low = _card("Itens em Alerta", "0")
             self.card_valuation = _card("Patrimônio", "R$ 0,00")
-            for c in [self.card_main, self.card_ticket, self.card_low, self.card_valuation]:
+            for c in [self.card_main, self.card_ticket, self.card_qty_sold, self.card_low, self.card_valuation]:
                 self.cards_row.addWidget(c, 1)
+
+    def atualizar_indicadores_pdv(self, summary: dict, total_valuation: float):
+        vendas_hoje = float(summary.get("sales_today_total", summary.get("sales_today_value", 0.0)) or 0.0)
+        n_vendas = int(summary.get("sales_today_count", 0) or 0)
+        ticket_medio = float(summary.get("ticket_average", 0.0) or 0.0)
+        if ticket_medio <= 0 and n_vendas > 0:
+            ticket_medio = vendas_hoje / n_vendas
+
+        self.card_main.findChild(QLabel, "CardValue").setText(f"R$ {vendas_hoje:,.2f}")
+        self.card_ticket.findChild(QLabel, "CardValue").setText(f"R$ {ticket_medio:,.2f}")
+        self.card_qty_sold.findChild(QLabel, "CardValue").setText(str(int(summary.get("quantity_sold_today", 0) or 0)))
+        self.card_low.findChild(QLabel, "CardValue").setText(str(summary.get("low_stock", 0)))
+        self.card_valuation.findChild(QLabel, "CardValue").setText(f"R$ {total_valuation:,.2f}")
 
     def refresh(self, *_args, **_kwargs):
         try:
@@ -181,14 +196,7 @@ class DashboardPage(QWidget):
                     lucro_est = total_real_vendas * 0.22 
                     self.card_margin.findChild(QLabel, "CardValue").setText(f"{(lucro_est/total_real_vendas*100) if total_real_vendas > 0 else 0:.1f}%")
             else:
-                vendas_hoje = summary.get("sales_today_value", 0.0)
-                n_vendas = summary.get("sales_today_count", 1)
-                ticket_medio = vendas_hoje / n_vendas if n_vendas > 0 else 0
-                
-                self.card_main.findChild(QLabel, "CardValue").setText(f"R$ {vendas_hoje:,.2f}")
-                self.card_ticket.findChild(QLabel, "CardValue").setText(f"R$ {ticket_medio:,.2f}")
-                self.card_low.findChild(QLabel, "CardValue").setText(str(summary.get("low_stock", 0)))
-                self.card_valuation.findChild(QLabel, "CardValue").setText(f"R$ {total_valuation:,.2f}")
+                self.atualizar_indicadores_pdv(summary, total_valuation)
 
             self.update_bar_chart(products)
             self.update_line_chart(moves)

@@ -93,11 +93,8 @@ class SaleExchangeDialog(QDialog):
         self.sp_qty.setRange(1, 9999)
         layout.addRow("Quantidade:", self.sp_qty)
 
-        self.cmb_size = QComboBox()
-        layout.addRow("Tamanho:", self.cmb_size)
-
-        self.cmb_color = QComboBox()
-        layout.addRow("Cor:", self.cmb_color)
+        self.cmb_grade = QComboBox()
+        layout.addRow("Cor / tamanho:", self.cmb_grade)
 
         self.ed_reason = QLineEdit("Troca de mercadoria")
         layout.addRow("Motivo:", self.ed_reason)
@@ -159,27 +156,18 @@ class SaleExchangeDialog(QDialog):
 
     def _populate_grade_options(self):
         product = self.current_product()
-        self.cmb_size.clear()
-        self.cmb_color.clear()
-        self.cmb_size.addItem("Sem tamanho", "")
-        self.cmb_color.addItem("Sem cor", "")
+        self.cmb_grade.clear()
+        self.cmb_grade.addItem("Sem cor / tamanho", "")
         if not product:
             return
 
-        size_map = _parse_qty_map(product.get("size_qty_map"))
-        color_map = _parse_qty_map(product.get("color_qty_map"))
-        for size, qty in size_map.items():
+        grade_map = _parse_qty_map(product.get("size_qty_map")) or _parse_qty_map(product.get("color_qty_map"))
+        for grade, qty in grade_map.items():
             if qty > 0:
-                self.cmb_size.addItem(f"{size} ({qty})", size)
-        for color, qty in color_map.items():
-            if qty > 0:
-                self.cmb_color.addItem(f"{color} ({qty})", color)
+                self.cmb_grade.addItem(f"{grade} ({qty})", grade)
 
-        if bool(product.get("has_grade")):
-            if self.cmb_size.count() > 1:
-                self.cmb_size.setCurrentIndex(1)
-            if self.cmb_color.count() > 1:
-                self.cmb_color.setCurrentIndex(1)
+        if bool(product.get("has_grade")) and self.cmb_grade.count() > 1:
+            self.cmb_grade.setCurrentIndex(1)
 
     def _select_item(self, initial_item_id: int | None):
         if initial_item_id is None:
@@ -211,7 +199,7 @@ class SaleExchangeDialog(QDialog):
         size = item.get("size") or ""
         color = item.get("color") or ""
         if size or color:
-            return f" [{size or '-'} / {color or '-'}]"
+            return f" [{size or color}]"
         return ""
 
     def current_sale(self) -> dict | None:
@@ -241,7 +229,7 @@ class SaleExchangeDialog(QDialog):
             "sale_item_id": int(self.cmb_item.currentData()),
             "new_product_id": int(self.cmb_product.currentData()),
             "qty": int(self.sp_qty.value()),
-            "size": self.cmb_size.currentData() or None,
-            "color": self.cmb_color.currentData() or None,
+            "size": self.cmb_grade.currentData() or None,
+            "color": None,
             "reason": self.ed_reason.text().strip() or "Troca de mercadoria",
         }

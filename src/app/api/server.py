@@ -12,11 +12,11 @@ def create_dummy_router(name):
     def dummy_list(): return []
     @router.get("/")
     def dummy_list_slash(): return []
-    print(f"⚠️ Rota de emergência criada para: {name}")
+    print(f"[WARN] Rota de emergencia criada para: {name}")
     return router
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="FTHEC ERP API", version="3.0.0")
+    app = FastAPI(title="FTHEC ERP Enterprise API", version="3.0.0")
 
     app.add_middleware(
         CORSMiddleware,
@@ -34,7 +34,11 @@ def create_app() -> FastAPI:
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.create_all)
         except Exception as e:
-            print(f"⚠️ Aviso no startup do banco: {e}")
+            print(f"[WARN] Aviso no startup do banco: {e}")
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
 
     @app.post("/api/fthec/sync")
     async def receive_fthec_sync(request: Request):
@@ -77,10 +81,10 @@ def create_app() -> FastAPI:
             conn.commit()
             conn.close()
             
-            print(f"📡 [FTHEC SYNC] Dados recebidos da Unidade {unit_id}: R$ {total_sales}")
+            print(f"[FTHEC SYNC] Dados recebidos da Unidade {unit_id}: R$ {total_sales}")
             return {"status": "success", "message": "Dados integrados ao hub FTHEC"}
         except Exception as e:
-            print(f"❌ [FTHEC SYNC ERROR] Falha na sincronização: {e}")
+            print(f"[ERRO] [FTHEC SYNC] Falha na sincronizacao: {e}")
             return {"status": "error", "detail": str(e)}
 
     # --- IMPORTAÇÃO DE ROTAS ORIGINAIS ---
@@ -90,7 +94,7 @@ def create_app() -> FastAPI:
         from app.api.routers.products import router as products_router
         app.include_router(products_router)
     except Exception as e:
-        print(f"❌ Erro Produtos: {e}")
+        print(f"[ERRO] Erro Produtos: {e}")
         app.include_router(create_dummy_router("products"), prefix="/products")
 
     # 2. Vendas
@@ -98,7 +102,7 @@ def create_app() -> FastAPI:
         from app.api.routers.sales import router as sales_router
         app.include_router(sales_router)
     except Exception as e:
-        print(f"❌ Erro Vendas: {e}")
+        print(f"[ERRO] Erro Vendas: {e}")
         app.include_router(create_dummy_router("sales"), prefix="/sales")
 
     # 3. Fornecedores
@@ -106,7 +110,7 @@ def create_app() -> FastAPI:
         from app.api.routers.suppliers import router as suppliers_router
         app.include_router(suppliers_router)
     except Exception as e:
-        print(f"❌ Erro Fornecedores: {e}")
+        print(f"[ERRO] Erro Fornecedores: {e}")
         app.include_router(create_dummy_router("suppliers"), prefix="/suppliers")
 
     # 4. Relatórios / Dashboard
@@ -115,15 +119,24 @@ def create_app() -> FastAPI:
         r = getattr(reports, "router", getattr(reports, "reports_router", None))
         if r:
             app.include_router(r)
-            print("✅ Rota de Relatórios (Dashboard) carregada!")
+            print("[OK] Rota de Relatorios (Dashboard) carregada!")
         else:
             raise ImportError("Não foi encontrado o objeto 'router' dentro de reports.py")
     except Exception as e:
-        print(f"❌ Erro Relatórios: {e}")
+        print(f"[ERRO] Erro Relatorios: {e}")
         app.include_router(create_dummy_router("reports"), prefix="/reports")
 
+    # 5. Salão de beleza / cabeleireiro
+    try:
+        from app.api.routers.beauty import router as beauty_router
+        app.include_router(beauty_router)
+        print("[OK] Rota Salao carregada!")
+    except Exception as e:
+        print(f"[ERRO] Erro Salao: {e}")
+        app.include_router(create_dummy_router("beauty"), prefix="/beauty")
+
     @app.get("/")
-    def root(): return {"status": "online", "server": "FTHEC ERP Hub"}
+    def root(): return {"status": "online", "server": "FTHEC ERP Enterprise Hub"}
 
     return app
 

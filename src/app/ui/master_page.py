@@ -9,7 +9,9 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QCursor
+from app.core.activation import hash_password
 from app.core.config import settings
+from app.db.clients_schema import ensure_clients_schema
 
 class MasterDashboardPage(QWidget):
     def __init__(self, main_window):
@@ -64,17 +66,9 @@ class MasterDashboardPage(QWidget):
     def load_clients(self):
         self.table.setRowCount(0)
         try:
+            ensure_clients_schema()
             conn = sqlite3.connect(settings.db_file_path)
             cursor = conn.cursor()
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS clients (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    razao_social TEXT, nome_fantasia TEXT, cnpj TEXT, ie TEXT, im TEXT,
-                    cep TEXT, endereco TEXT, numero TEXT, bairro TEXT, cidade TEXT, uf TEXT,
-                    telefone TEXT, email TEXT, login TEXT, password TEXT, 
-                    business_type TEXT, expiry_date TEXT, license_key TEXT, status TEXT DEFAULT 'Ativo'
-                )
-            """)
             cursor.execute("SELECT id, razao_social, cnpj, login, business_type, expiry_date, status, license_key FROM clients")
             rows = cursor.fetchall()
             conn.close()
@@ -103,6 +97,7 @@ class MasterDashboardPage(QWidget):
 
     def toggle_status(self, uid, current):
         new_s = "Bloqueado" if current == "Ativo" else "Ativo"
+        ensure_clients_schema()
         conn = sqlite3.connect(settings.db_file_path)
         cursor = conn.cursor()
         cursor.execute("UPDATE clients SET status = ? WHERE id = ?", (new_s, uid))
@@ -116,6 +111,7 @@ class RegisterDialog(QDialog):
     def __init__(self, client_id=None, parent=None):
         super().__init__(parent)
         self.client_id = client_id # Se tiver ID, estamos EDITANDO
+        self._stored_password = ""
         self.setWindowTitle("🛸 FTHEC Command Center - Cadastro SaaS")
         self.setFixedSize(600, 750)
         self.init_ui()
@@ -193,20 +189,31 @@ class RegisterDialog(QDialog):
 
     def load_data(self):
         """Busca os dados do cliente para preencher os campos na edição"""
+        ensure_clients_schema()
         conn = sqlite3.connect(settings.db_file_path)
+        conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM clients WHERE id=?", (self.client_id,))
+        cursor.execute(
+            """
+            SELECT razao_social, cnpj, cep, endereco, login, password, business_type
+            FROM clients
+            WHERE id=?
+            """,
+            (self.client_id,),
+        )
         c = cursor.fetchone()
         conn.close()
         if c:
-            # Mapeia as colunas do banco para os seus campos de texto (f["key"])
-            # Ordem no banco: 0:id, 1:razao, 2:fantasia, 3:cnpj... 14:user, 15:pwd
-            self.f["razao"].setText(str(c[1]))
-            self.f["cnpj"].setText(str(c[3]))
-            self.f["cep"].setText(str(c[6]))
-            self.f["end"].setText(str(c[7]))
-            self.f["user"].setText(str(c[14]))
-            self.f["pwd"].setText(str(c[15]))
+            self.f["razao"].setText(str(c["razao_social"] or ""))
+            self.f["cnpj"].setText(str(c["cnpj"] or ""))
+            self.f["cep"].setText(str(c["cep"] or ""))
+            self.f["end"].setText(str(c["endereco"] or ""))
+            self.f["user"].setText(str(c["login"] or ""))
+            self._stored_password = str(c["password"] or "")
+            if c["business_type"]:
+                self.combo_perfil.setCurrentText(str(c["business_type"]))
+            self.f["pwd"].clear()
+            self.f["pwd"].setPlaceholderText("Deixe em branco para manter a senha atual")
 
     def save(self):
         """Salva: Faz UPDATE se for edição, INSERT se for novo"""
@@ -220,16 +227,18 @@ class RegisterDialog(QDialog):
         if not login:
             QMessageBox.warning(self, "Validação", "Informe o Login do Dono.")
             return
-        if not password:
+        if not password and not self.client_id:
             QMessageBox.warning(self, "Validação", "Informe a Senha do Dono.")
             return
+        password_to_store = self._stored_password if self.client_id and not password else hash_password(password)
         
+        ensure_clients_schema()
         conn = sqlite3.connect(settings.db_file_path)
         cursor = conn.cursor()
         
         if self.client_id: # MODO EDIÇÃO
             row = cursor.execute(
-                "SELECT id FROM clients WHERE login = ? AND id <> ?",
+                "SELECT id FROM clients WHERE lower(trim(login)) = lower(trim(?)) AND id <> ?",
                 (login, self.client_id),
             ).fetchone()
             if row:
@@ -239,11 +248,11 @@ class RegisterDialog(QDialog):
             cursor.execute("""
                 UPDATE clients SET razao_social=?, cnpj=?, cep=?, endereco=?, login=?, password=?, business_type=? 
                 WHERE id=?
-            """, (*dados, perfil, self.client_id))
+            """, (razao, cnpj, cep, endereco, login, password_to_store, perfil, self.client_id))
             msg = "Empresa atualizada com sucesso!"
         else: # MODO NOVO CADASTRO
             row = cursor.execute(
-                "SELECT id FROM clients WHERE login = ?",
+                "SELECT id FROM clients WHERE lower(trim(login)) = lower(trim(?))",
                 (login,),
             ).fetchone()
             if row:
@@ -262,7 +271,7 @@ class RegisterDialog(QDialog):
             cursor.execute("""
                 INSERT INTO clients (razao_social, cnpj, cep, endereco, login, password, business_type, expiry_date, license_key, status)
                 VALUES (?,?,?,?,?,?,?,?,?,?)
-            """, (*dados, perfil, exp, lic, "Ativo"))
+            """, (razao, cnpj, cep, endereco, login, password_to_store, perfil, exp, lic, "Ativo"))
             msg = f"Licença Ativada! Chave: {lic}"
             
         conn.commit()

@@ -1,0 +1,415 @@
+Especificação de Melhorias e Correções — FTHEC ERP
+
+## Objetivo
+
+Corrigir problemas de interface, atualização de indicadores, pagamento de carnê e funcionamento do PDV, garantindo que as alterações sejam refletidas imediatamente sem necessidade de reiniciar o sistema.
+
+---
+
+# 1. Ajustar barra de rolagem da grade de produtos
+
+## Problema atual
+
+A barra de rolagem da grade está entrando em conflito com a borda inferior da janela. Com isso, não é possível visualizar ou registrar corretamente os itens localizados nas últimas linhas da grade.
+
+## Correção necessária
+
+* Ajustar a altura da grade para respeitar a área disponível da janela.
+* Manter uma margem inferior entre a grade e a borda da tela.
+* Garantir que a barra de rolagem vertical fique totalmente visível e utilizável.
+* Permitir acesso à última linha da grade.
+* Evitar que botões, campos ou linhas sejam cortados.
+* Ajustar o comportamento quando a janela for maximizada ou redimensionada.
+
+## Critérios de aceitação
+
+* A última linha da grade deve ficar totalmente visível.
+* O usuário deve conseguir selecionar, editar e registrar os últimos itens.
+* A barra de rolagem não pode ficar sobreposta à borda inferior.
+* O problema não pode reaparecer ao maximizar ou restaurar a janela.
+
+---
+
+# 2. Padronizar a lista de produtos no PDV
+
+## Problema atual
+
+A lista de produtos no PDV está apresentando uma mistura de elementos em preto e branco, prejudicando a leitura e deixando a interface visualmente inconsistente.
+
+## Correção necessária
+
+* Padronizar a cor dos textos da lista de produtos para preto.
+* Remover alternância ou herança incorreta de cores.
+* Garantir contraste adequado com o fundo.
+* Aplicar a mesma configuração para todas as linhas, inclusive:
+
+  * linha selecionada;
+  * linha com foco;
+  * linha adicionada recentemente;
+  * resultados de pesquisa.
+
+## Critérios de aceitação
+
+* Todos os produtos devem ser exibidos com texto preto.
+* Nenhuma linha deve aparecer com texto branco sem que exista uma regra visual específica.
+* A seleção da linha deve continuar legível.
+
+> Observação: esta especificação considera que “deixar todos pretos” significa deixar **os textos da lista de produtos na cor preta**.
+
+---
+
+# 3. Automatizar a criação do SKU
+
+## Problema atual
+
+O SKU precisa ser preenchido manualmente durante o cadastro do produto.
+
+## Correção necessária
+
+Gerar automaticamente um SKU único e aleatório quando um novo produto for cadastrado.
+
+## Regras sugeridas
+
+Formato recomendado:
+
+```text
+FT-XXXXXXXX
+```
+
+Exemplo:
+
+```text
+FT-A7K9P2X4
+```
+
+Requisitos:
+
+* O SKU deve ser gerado automaticamente.
+* O SKU deve ser único no banco de dados.
+* Antes de salvar, o sistema deve verificar se o código já existe.
+* Em caso de duplicidade, deve gerar outro código.
+* Produtos já cadastrados não devem ter o SKU alterado automaticamente.
+* O campo poderá ser somente leitura ou permitir alteração manual, conforme a regra adotada pelo ERP.
+* O SKU deve ser salvo junto ao produto.
+* O SKU deve estar disponível para pesquisa, etiquetas, relatórios e integrações.
+
+## Critérios de aceitação
+
+* Ao abrir um novo cadastro, o SKU deve ser gerado automaticamente.
+* Dois produtos não podem ter o mesmo SKU.
+* O SKU deve continuar igual após editar o produto.
+* O cadastro não deve falhar por colisão de código.
+
+---
+
+# 4. Corrigir baixa das parcelas do carnê
+
+## Problema atual
+
+No módulo de carnê, não está sendo possível registrar o pagamento e dar baixa nas parcelas.
+
+## Correção necessária
+
+Ao confirmar o pagamento de uma parcela, o sistema deve:
+
+1. localizar a parcela selecionada;
+2. validar se ela ainda está em aberto;
+3. registrar o valor pago;
+4. registrar a data do pagamento;
+5. atualizar o status da parcela;
+6. atualizar o saldo restante do carnê;
+7. atualizar a interface imediatamente;
+8. registrar a movimentação financeira correspondente.
+
+## Status sugeridos
+
+* Em aberto
+* Vencida
+* Paga
+* Paga parcialmente
+* Cancelada
+
+## Pagamento integral
+
+Quando o valor pago for igual ao valor pendente:
+
+```text
+status = Paga
+saldo_parcela = 0
+```
+
+## Pagamento parcial
+
+Quando o valor pago for menor que o valor pendente:
+
+```text
+status = Paga parcialmente
+saldo_parcela = valor_pendente - valor_pago
+```
+
+## Validações
+
+* Não permitir baixa duplicada.
+* Não permitir pagamento negativo ou igual a zero.
+* Não permitir pagamento superior ao saldo sem uma confirmação ou regra específica.
+* Registrar usuário, data e horário da baixa.
+* Utilizar transação no banco de dados.
+* Caso ocorra erro, desfazer toda a operação com rollback.
+* Atualizar o caixa e o financeiro somente após a confirmação da baixa.
+
+## Critérios de aceitação
+
+* A parcela deve mudar de status imediatamente.
+* O saldo do carnê deve ser recalculado.
+* A baixa deve permanecer após fechar e abrir o sistema.
+* O valor deve aparecer no movimento financeiro.
+* Não deve ser possível baixar novamente uma parcela já quitada.
+
+---
+
+# 5. Corrigir consulta de preços no PDV
+
+## Problema atual
+
+Ao abrir a consulta de preços e bipar um código de barras, a janela fecha sozinha e o produto não é exibido.
+
+## Comportamento esperado
+
+1. Usuário abre a consulta de preços.
+2. O campo de código de barras recebe foco automaticamente.
+3. Usuário bipa ou digita o código.
+4. O sistema pesquisa o produto.
+5. A janela permanece aberta.
+6. As informações do produto são exibidas.
+
+## Informações que devem aparecer
+
+* Descrição do produto
+* Código de barras
+* SKU
+* Preço de venda
+* Preço promocional, quando existir
+* Estoque disponível
+* Categoria
+* Marca
+* Variação, tamanho ou cor, quando aplicável
+
+## Possível causa técnica
+
+Verificar se a tecla `Enter`, enviada automaticamente pelo leitor de código de barras, está vinculada ao comando de:
+
+* fechar a janela;
+* cancelar;
+* confirmar e sair;
+* destruir o formulário;
+* executar um botão padrão incorreto.
+
+O evento `Enter` deve executar exclusivamente a pesquisa do produto.
+
+## Critérios de aceitação
+
+* Bipar um código não pode fechar a tela.
+* O produto deve aparecer imediatamente.
+* Quando o código não existir, exibir mensagem clara.
+* Após a consulta, o campo deve ficar pronto para uma nova leitura.
+* A janela só deve fechar pelo botão Fechar ou pela tecla Esc, caso configurada.
+
+---
+
+# 6. Atualizar o ticket médio em tempo real
+
+## Problema atual
+
+O valor do ticket médio só é atualizado depois que o programa é fechado e aberto novamente.
+
+## Correção necessária
+
+Após cada venda confirmada, cancelada ou estornada:
+
+* recalcular o ticket médio;
+* consultar os dados atualizados no banco;
+* atualizar o dashboard ou indicador na interface;
+* evitar o uso de dados antigos armazenados em memória;
+* invalidar eventual cache do indicador.
+
+## Fórmula
+
+```text
+Ticket médio = Valor total das vendas ÷ Quantidade de vendas
+```
+
+## Regras
+
+* Considerar somente vendas válidas.
+* Não considerar vendas canceladas.
+* Definir claramente se devoluções e estornos reduzem o total.
+* Respeitar o período selecionado no dashboard.
+* Quando não houver vendas, apresentar R$ 0,00 e evitar divisão por zero.
+
+## Critérios de aceitação
+
+* Ao finalizar uma venda, o ticket médio deve mudar sem reiniciar o programa.
+* Ao cancelar uma venda, o indicador deve ser recalculado.
+* O valor deve corresponder ao período selecionado.
+* O valor da interface deve ser igual ao resultado consultado no banco.
+
+---
+
+# 7. Atualizar a quantidade vendida em tempo real
+
+## Problema atual
+
+A quantidade vendida não está sendo carregada ou atualizada corretamente.
+
+## Correção necessária
+
+Após qualquer operação que altere as vendas, atualizar o indicador de quantidade vendida.
+
+Operações que devem disparar atualização:
+
+* finalização de venda;
+* cancelamento;
+* estorno;
+* devolução;
+* exclusão autorizada;
+* mudança do período do dashboard.
+
+## Definição do indicador
+
+É necessário padronizar qual informação será apresentada:
+
+### Opção recomendada
+
+Somar a quantidade de unidades presentes nos itens das vendas:
+
+```text
+Quantidade vendida = soma de item_venda.quantidade
+```
+
+Exemplo:
+
+* Venda 1: 2 camisetas
+* Venda 2: 3 calças
+
+Resultado:
+
+```text
+Quantidade vendida = 5 unidades
+```
+
+Isso é diferente de contar o número de vendas, que seria apenas 2.
+
+## Critérios de aceitação
+
+* O indicador deve carregar ao abrir a tela.
+* Deve atualizar imediatamente após uma venda.
+* Não deve exigir reinicialização.
+* Vendas canceladas não devem entrar no cálculo.
+* O filtro de período deve ser respeitado.
+* O resultado deve ser consistente com o relatório de vendas.
+
+---
+
+# 8. Padronizar a atualização dos indicadores
+
+Os problemas do ticket médio e da quantidade vendida indicam que os dados podem estar sendo carregados apenas durante a inicialização da aplicação.
+
+## Correção arquitetural recomendada
+
+Criar uma função centralizada, por exemplo:
+
+```python
+def atualizar_indicadores_pdv():
+    carregar_total_vendas()
+    carregar_quantidade_vendida()
+    carregar_ticket_medio()
+    carregar_faturamento()
+```
+
+Essa função deverá ser chamada:
+
+* ao abrir o PDV;
+* ao abrir o dashboard;
+* após finalizar uma venda;
+* após cancelar ou estornar uma venda;
+* após alterar o período;
+* após receber pagamento de carnê;
+* ao retornar para a tela principal.
+
+Evitar depender exclusivamente do carregamento executado no início do programa.
+
+---
+
+# Ordem recomendada de prioridade
+
+## Prioridade crítica
+
+1. Corrigir baixa de parcelas do carnê.
+2. Corrigir consulta de preços por código de barras.
+3. Corrigir impossibilidade de acessar itens na parte inferior da grade.
+
+## Prioridade alta
+
+4. Atualizar ticket médio em tempo real.
+5. Atualizar quantidade vendida em tempo real.
+6. Automatizar geração de SKU.
+
+## Prioridade visual
+
+7. Padronizar a lista de produtos do PDV com textos pretos.
+
+---
+
+# Testes mínimos obrigatórios
+
+## Grade
+
+* Janela normal.
+* Janela maximizada.
+* Muitas linhas cadastradas.
+* Inclusão e edição da última linha.
+
+## SKU
+
+* Criar vários produtos seguidos.
+* Verificar duplicidade.
+* Editar produto existente.
+* Pesquisar produto pelo SKU.
+
+## Carnê
+
+* Baixa integral.
+* Baixa parcial.
+* Tentativa de baixa duplicada.
+* Pagamento de parcela vencida.
+* Reinicialização do sistema após a baixa.
+
+## Consulta de preço
+
+* Código existente.
+* Código inexistente.
+* Leitor de código de barras.
+* Digitação manual.
+* Múltiplas consultas consecutivas.
+
+## Indicadores
+
+* Venda nova.
+* Venda cancelada.
+* Estorno.
+* Alteração de período.
+* Fechar e reabrir apenas a tela, sem reiniciar o ERP.
+
+---
+
+# Resultado esperado
+
+Após as correções:
+
+* Todas as linhas da grade deverão ser acessíveis.
+* A lista do PDV terá aparência padronizada.
+* O SKU será criado automaticamente e sem duplicidade.
+* Parcelas do carnê poderão ser quitadas corretamente.
+* A consulta de preços funcionará sem fechar a janela.
+* O ticket médio será atualizado imediatamente.
+* A quantidade vendida será carregada e recalculada em tempo real.

@@ -14,13 +14,36 @@ router = APIRouter(prefix="/reports", tags=["reports"])
 
 @router.get("/summary")
 async def summary(db: AsyncSession = Depends(db_session)):
+    today = date.today()
+    start_today = datetime.combine(today, datetime.min.time())
     total_products = (await db.execute(select(func.count(Product.id)))).scalar_one()
     total_stock = (await db.execute(select(func.coalesce(func.sum(Product.stock_qty), 0)))).scalar_one()
     low_stock = (await db.execute(select(func.count(Product.id)).where(Product.stock_qty <= 5))).scalar_one()
+    sales_today_count = (
+        await db.execute(select(func.count(Sale.id)).where(Sale.created_at >= start_today))
+    ).scalar_one()
+    sales_today_total = (
+        await db.execute(
+            select(func.coalesce(func.sum(Sale.total), 0.0)).where(Sale.created_at >= start_today)
+        )
+    ).scalar_one()
+    quantity_sold_today = (
+        await db.execute(
+            select(func.coalesce(func.sum(SaleItem.qty), 0))
+            .join(Sale, Sale.id == SaleItem.sale_id)
+            .where(Sale.created_at >= start_today)
+        )
+    ).scalar_one()
+    ticket_average = (float(sales_today_total or 0.0) / int(sales_today_count or 0)) if int(sales_today_count or 0) > 0 else 0.0
     return {
         "total_products": int(total_products),
         "total_stock": int(total_stock),
         "low_stock": int(low_stock),
+        "sales_today_count": int(sales_today_count or 0),
+        "sales_today_total": float(sales_today_total or 0.0),
+        "sales_today_value": float(sales_today_total or 0.0),
+        "quantity_sold_today": int(quantity_sold_today or 0),
+        "ticket_average": float(ticket_average),
     }
 
 

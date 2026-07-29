@@ -1,0 +1,1073 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FTHEC ERP Enterprise | Mais controle, eficiência e lucro</title>
+  <meta name="description" content="Mais controle, mais eficiência e mais lucro com um ERP/PDV para comércio e serviços. Controle estoque, vendas, financeiro, clientes e relatórios. Teste gratuitamente.">
+  <meta property="og:title" content="FTHEC ERP Enterprise - Teste grátis">
+  <meta property="og:description" content="Baixe e teste um ERP/PDV para estoque, vendas, financeiro, clientes e relatórios.">
+  <meta property="og:image" content="screenshots/pos.png">
+  <meta property="og:type" content="website">
+  <script>document.documentElement.classList.add("js");</script>
+  <style>
+    :root {
+      --ink: #111827;
+      --muted: #667085;
+      --paper: #f8f5ed;
+      --panel: #ffffff;
+      --line: rgba(17, 24, 39, 0.11);
+      --green: #0d8a57;
+      --green-dark: #07613f;
+      --lime: #d5f56f;
+      --amber: #ffb02e;
+      --blue: #1d4ed8;
+      --shadow: 0 30px 90px rgba(17, 24, 39, 0.16);
+      --radius: 28px;
+      --font-display: "Aptos Display", "Bahnschrift", "Segoe UI Variable Display", sans-serif;
+      --font-body: "Aptos", "Segoe UI", "Trebuchet MS", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      font-family: var(--font-body);
+      background:
+        radial-gradient(circle at top left, rgba(213, 245, 111, 0.45), transparent 30rem),
+        radial-gradient(circle at 88% 12%, rgba(255, 176, 46, 0.32), transparent 26rem),
+        linear-gradient(180deg, #fcf8ee 0%, #f6f1e6 48%, #edf7ef 100%);
+      overflow-x: hidden;
+    }
+
+    body::before {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      pointer-events: none;
+      content: "";
+      opacity: 0.38;
+      background-image:
+        linear-gradient(rgba(17, 24, 39, 0.055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(17, 24, 39, 0.055) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: linear-gradient(180deg, #000 0%, transparent 82%);
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    img {
+      display: block;
+      max-width: 100%;
+    }
+
+    .wrap {
+      width: min(1160px, calc(100% - 36px));
+      margin: 0 auto;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      border-bottom: 1px solid rgba(17, 24, 39, 0.08);
+      background: rgba(248, 245, 237, 0.83);
+      backdrop-filter: blur(18px);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 74px;
+      gap: 22px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--font-display);
+      font-weight: 800;
+      letter-spacing: -0.04em;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 42px;
+      height: 42px;
+      place-items: center;
+      color: #fff;
+      border-radius: 14px;
+      background: linear-gradient(135deg, var(--green), #0f172a);
+      box-shadow: 0 14px 32px rgba(13, 138, 87, 0.28);
+    }
+
+    .brand-mark svg {
+      width: 24px;
+      height: 24px;
+    }
+
+    .brand span {
+      display: block;
+      font-size: 1.25rem;
+      line-height: 1;
+    }
+
+    .brand small {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-family: var(--font-body);
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      color: #344054;
+      font-size: 0.95rem;
+      font-weight: 700;
+    }
+
+    .nav-links a:hover {
+      color: var(--green-dark);
+    }
+
+    .nav-cta {
+      padding: 12px 18px;
+      color: #fff;
+      border-radius: 999px;
+      background: var(--green);
+      box-shadow: 0 14px 34px rgba(13, 138, 87, 0.28);
+    }
+
+    .hero {
+      position: relative;
+      display: grid;
+      grid-template-columns: 0.92fr 1.08fr;
+      gap: 42px;
+      align-items: center;
+      padding: 78px 0 54px;
+    }
+
+    .hero-copy {
+      animation: rise 700ms ease both;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      color: var(--green-dark);
+      border: 1px solid rgba(13, 138, 87, 0.23);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.68);
+      font-size: 0.88rem;
+      font-weight: 800;
+    }
+
+    .pulse {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--green);
+      box-shadow: 0 0 0 8px rgba(13, 138, 87, 0.13);
+    }
+
+    h1 {
+      max-width: 740px;
+      margin: 24px 0 18px;
+      font-family: var(--font-display);
+      font-size: clamp(2.75rem, 7vw, 5.8rem);
+      line-height: 0.91;
+      letter-spacing: -0.075em;
+    }
+
+    .headline-accent {
+      display: inline-block;
+      padding-right: 0.08em;
+      color: var(--green);
+    }
+
+    .hero-lead {
+      max-width: 620px;
+      margin: 0;
+      color: #3f4a5a;
+      font-size: clamp(1.08rem, 2vw, 1.33rem);
+      line-height: 1.45;
+    }
+
+    .control-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      max-width: 540px;
+      margin: 28px 0 30px;
+      padding: 0;
+      list-style: none;
+    }
+
+    .control-list li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border: 1px solid rgba(17, 24, 39, 0.08);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.68);
+      color: #223047;
+      font-weight: 800;
+      box-shadow: 0 10px 28px rgba(17, 24, 39, 0.05);
+    }
+
+    .check {
+      display: grid;
+      flex: 0 0 22px;
+      width: 22px;
+      height: 22px;
+      place-items: center;
+      color: #fff;
+      border-radius: 999px;
+      background: var(--green);
+      font-size: 0.76rem;
+      font-weight: 900;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 56px;
+      padding: 16px 23px;
+      border: 0;
+      border-radius: 999px;
+      font: 900 0.95rem/1 var(--font-body);
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: transform 180ms ease, box-shadow 180ms ease, background 180ms ease;
+    }
+
+    .button:hover {
+      transform: translateY(-2px);
+    }
+
+    .button-primary {
+      color: #fff;
+      background: linear-gradient(135deg, var(--green), var(--green-dark));
+      box-shadow: 0 22px 46px rgba(13, 138, 87, 0.34);
+    }
+
+    .button-primary:hover {
+      box-shadow: 0 28px 56px rgba(13, 138, 87, 0.42);
+    }
+
+    .button-secondary {
+      color: var(--ink);
+      border: 1px solid rgba(17, 24, 39, 0.12);
+      background: rgba(255, 255, 255, 0.75);
+      box-shadow: 0 14px 34px rgba(17, 24, 39, 0.08);
+    }
+
+    .cta-note {
+      width: 100%;
+      margin: 10px 0 0;
+      color: #526071;
+      font-size: 0.95rem;
+      font-weight: 800;
+    }
+
+    .hero-visual {
+      position: relative;
+      animation: rise 700ms 120ms ease both;
+    }
+
+    .screen-stack {
+      position: relative;
+      padding: 18px;
+      border: 1px solid rgba(17, 24, 39, 0.1);
+      border-radius: 34px;
+      background:
+        linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.5)),
+        radial-gradient(circle at 15% 15%, rgba(213, 245, 111, 0.35), transparent 16rem);
+      box-shadow: var(--shadow);
+    }
+
+    .screen-stack::before {
+      position: absolute;
+      top: -18px;
+      right: 44px;
+      width: 136px;
+      height: 136px;
+      content: "";
+      border-radius: 999px;
+      background: var(--lime);
+      filter: blur(1px);
+      z-index: -1;
+    }
+
+    .screen-main {
+      overflow: hidden;
+      border: 10px solid #121826;
+      border-radius: 24px;
+      background: #121826;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    }
+
+    .screen-main img {
+      width: 100%;
+      aspect-ratio: 1001 / 678;
+      object-fit: cover;
+    }
+
+    .floating-card {
+      position: absolute;
+      right: -18px;
+      bottom: 28px;
+      width: min(270px, 44%);
+      padding: 16px;
+      border: 1px solid rgba(17, 24, 39, 0.12);
+      border-radius: 22px;
+      background: #fff;
+      box-shadow: 0 26px 58px rgba(17, 24, 39, 0.18);
+    }
+
+    .floating-card strong {
+      display: block;
+      margin-bottom: 6px;
+      font-family: var(--font-display);
+      font-size: 1.65rem;
+      letter-spacing: -0.04em;
+    }
+
+    .floating-card span {
+      color: var(--muted);
+      font-size: 0.9rem;
+      font-weight: 800;
+    }
+
+    .mini-card {
+      position: absolute;
+      left: -22px;
+      bottom: -26px;
+      width: min(300px, 48%);
+      overflow: hidden;
+      border: 8px solid #fff;
+      border-radius: 24px;
+      background: #fff;
+      box-shadow: 0 26px 58px rgba(17, 24, 39, 0.16);
+    }
+
+    .mini-card img {
+      aspect-ratio: 999 / 677;
+      object-fit: cover;
+    }
+
+    .trust-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin: 56px 0 8px;
+    }
+
+    .trust-card {
+      padding: 22px;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: rgba(255, 255, 255, 0.74);
+      box-shadow: 0 16px 42px rgba(17, 24, 39, 0.07);
+    }
+
+    .trust-card b {
+      display: block;
+      margin-bottom: 7px;
+      font-family: var(--font-display);
+      font-size: 1.2rem;
+      letter-spacing: -0.035em;
+    }
+
+    .trust-card span {
+      color: var(--muted);
+      font-weight: 700;
+      line-height: 1.45;
+    }
+
+    section {
+      padding: 74px 0;
+    }
+
+    .section-head {
+      max-width: 760px;
+      margin-bottom: 34px;
+    }
+
+    .section-kicker {
+      color: var(--green-dark);
+      font-size: 0.86rem;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    h2 {
+      margin: 10px 0 10px;
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 4.5vw, 4rem);
+      line-height: 0.98;
+      letter-spacing: -0.065em;
+    }
+
+    .section-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 1.08rem;
+      line-height: 1.55;
+      font-weight: 700;
+    }
+
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    .feature-card {
+      position: relative;
+      min-height: 210px;
+      padding: 24px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: rgba(255, 255, 255, 0.78);
+      box-shadow: 0 18px 48px rgba(17, 24, 39, 0.08);
+    }
+
+    .feature-card::after {
+      position: absolute;
+      right: -30px;
+      bottom: -36px;
+      width: 112px;
+      height: 112px;
+      content: "";
+      border-radius: 999px;
+      background: rgba(13, 138, 87, 0.1);
+    }
+
+    .feature-card:nth-child(2)::after {
+      background: rgba(255, 176, 46, 0.18);
+    }
+
+    .feature-card:nth-child(3)::after {
+      background: rgba(29, 78, 216, 0.12);
+    }
+
+    .feature-card h3 {
+      margin: 0 0 12px;
+      font-family: var(--font-display);
+      font-size: 1.35rem;
+      letter-spacing: -0.04em;
+    }
+
+    .feature-card p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.5;
+      font-weight: 700;
+    }
+
+    .gallery {
+      display: grid;
+      grid-template-columns: 1.12fr 0.88fr;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .shot {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fff;
+      box-shadow: 0 20px 54px rgba(17, 24, 39, 0.11);
+    }
+
+    .shot img {
+      width: 100%;
+      object-fit: cover;
+    }
+
+    .shot-main img {
+      height: 100%;
+      min-height: 520px;
+    }
+
+    .shot-stack {
+      display: grid;
+      gap: 18px;
+    }
+
+    .shot figcaption {
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 15px 18px;
+      color: #263244;
+      font-weight: 900;
+    }
+
+    .shot figcaption span {
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 800;
+    }
+
+    .process {
+      display: grid;
+      grid-template-columns: 0.9fr 1.1fr;
+      gap: 24px;
+      align-items: center;
+      padding: 34px;
+      border: 1px solid rgba(17, 24, 39, 0.1);
+      border-radius: 36px;
+      background: #111827;
+      color: #fff;
+      box-shadow: 0 28px 80px rgba(17, 24, 39, 0.22);
+    }
+
+    .process h2 {
+      color: #fff;
+    }
+
+    .process p {
+      margin: 0;
+      color: rgba(255, 255, 255, 0.72);
+      font-size: 1.08rem;
+      line-height: 1.55;
+      font-weight: 700;
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      counter-reset: steps;
+    }
+
+    .step {
+      min-height: 190px;
+      padding: 20px;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 24px;
+      background: rgba(255, 255, 255, 0.08);
+      counter-increment: steps;
+    }
+
+    .step::before {
+      display: grid;
+      width: 40px;
+      height: 40px;
+      margin-bottom: 24px;
+      place-items: center;
+      content: counter(steps);
+      color: #111827;
+      border-radius: 999px;
+      background: var(--lime);
+      font-weight: 900;
+    }
+
+    .step b {
+      display: block;
+      margin-bottom: 8px;
+      font-family: var(--font-display);
+      font-size: 1.18rem;
+      letter-spacing: -0.035em;
+    }
+
+    .step span {
+      color: rgba(255, 255, 255, 0.68);
+      line-height: 1.45;
+      font-weight: 700;
+    }
+
+    .cta-panel {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 22px;
+      align-items: center;
+      padding: 34px;
+      border: 1px solid rgba(13, 138, 87, 0.2);
+      border-radius: 34px;
+      background:
+        radial-gradient(circle at right, rgba(213, 245, 111, 0.42), transparent 22rem),
+        linear-gradient(135deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.7));
+      box-shadow: var(--shadow);
+    }
+
+    .cta-panel h2 {
+      margin-top: 0;
+    }
+
+    .cta-panel p {
+      max-width: 660px;
+      margin: 0;
+      color: var(--muted);
+      font-size: 1.08rem;
+      font-weight: 800;
+      line-height: 1.5;
+    }
+
+    .faq-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    details {
+      padding: 22px;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: rgba(255, 255, 255, 0.72);
+      box-shadow: 0 14px 38px rgba(17, 24, 39, 0.06);
+    }
+
+    summary {
+      font-family: var(--font-display);
+      font-size: 1.1rem;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      cursor: pointer;
+    }
+
+    details p {
+      margin: 14px 0 0;
+      color: var(--muted);
+      line-height: 1.5;
+      font-weight: 700;
+    }
+
+    footer {
+      padding: 42px 0 48px;
+      color: var(--muted);
+      font-size: 0.94rem;
+      font-weight: 700;
+    }
+
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      border-top: 1px solid var(--line);
+      padding-top: 24px;
+    }
+
+    .reveal {
+      opacity: 1;
+      transform: none;
+    }
+
+    .js .reveal {
+      opacity: 0;
+      transform: translateY(24px);
+      transition: opacity 650ms ease, transform 650ms ease;
+    }
+
+    .js .reveal.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @keyframes rise {
+      from {
+        opacity: 0;
+        transform: translateY(24px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @media (max-width: 980px) {
+      .hero,
+      .process,
+      .gallery,
+      .cta-panel {
+        grid-template-columns: 1fr;
+      }
+
+      .nav-links a:not(.nav-cta) {
+        display: none;
+      }
+
+      .feature-grid,
+      .trust-row,
+      .faq-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .shot-main img {
+        min-height: 0;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .wrap {
+        width: min(100% - 24px, 1160px);
+      }
+
+      .nav {
+        min-height: 68px;
+      }
+
+      .brand small {
+        display: none;
+      }
+
+      .nav-cta {
+        padding: 11px 13px;
+        font-size: 0.88rem;
+      }
+
+      .hero {
+        padding: 48px 0 34px;
+      }
+
+      .control-list,
+      .feature-grid,
+      .trust-row,
+      .faq-grid,
+      .steps {
+        grid-template-columns: 1fr;
+      }
+
+      .button {
+        width: 100%;
+      }
+
+      .floating-card,
+      .mini-card {
+        position: static;
+        width: 100%;
+        margin-top: 14px;
+      }
+
+      .screen-stack {
+        padding: 10px;
+        border-radius: 24px;
+      }
+
+      .screen-main {
+        border-width: 6px;
+        border-radius: 18px;
+      }
+
+      section {
+        padding: 48px 0;
+      }
+
+      .process,
+      .cta-panel {
+        padding: 22px;
+        border-radius: 26px;
+      }
+
+      .footer-inner {
+        flex-direction: column;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Troque este href pela URL publica do instalador antes de publicar. -->
+  <template id="download-url">../dist/installer/FTHEC_ERP_Setup_0.1.0.exe</template>
+
+  <header class="topbar">
+    <div class="wrap nav">
+      <a class="brand" href="#top" aria-label="FTHEC ERP Enterprise">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M4 7.3 12 3l8 4.3v9.2L12 21l-8-4.5V7.3Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M8 9h8M8 13h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span>
+          FTHEC ERP Enterprise
+          <small>ERP e PDV para empresas</small>
+        </span>
+      </a>
+
+      <nav class="nav-links" aria-label="Navegação principal">
+        <a href="#recursos">Recursos</a>
+        <a href="#telas">Telas reais</a>
+        <a href="#como-funciona">Como funciona</a>
+        <a class="nav-cta js-download-link" href="../dist/installer/FTHEC_ERP_Setup_0.1.0.exe" download data-track="download_topo">Teste grátis</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <div class="wrap hero">
+      <div class="hero-copy">
+        <span class="eyebrow"><span class="pulse" aria-hidden="true"></span> Download imediato para Windows</span>
+        <h1>Mais controle, <span class="headline-accent">mais eficiência e mais lucro.</span></h1>
+        <p class="hero-lead">Um ERP/PDV completo para comércio e serviços: controle vendas, estoque, financeiro, clientes e relatórios em um único sistema. Baixe agora e teste no seu computador sem passar por formulário.</p>
+
+        <ul class="control-list" aria-label="Principais controles">
+          <li><span class="check">✓</span> Estoque em tempo real</li>
+          <li><span class="check">✓</span> Vendas e PDV</li>
+          <li><span class="check">✓</span> Financeiro</li>
+          <li><span class="check">✓</span> Clientes</li>
+          <li><span class="check">✓</span> Relatórios</li>
+          <li><span class="check">✓</span> Uso local/offline</li>
+        </ul>
+
+        <div class="hero-actions">
+          <a class="button button-primary js-download-link" href="../dist/installer/FTHEC_ERP_Setup_0.1.0.exe" download data-track="download_hero">
+            TESTAR ERP GRATUITAMENTE
+          </a>
+          <a class="button button-secondary" href="#telas" data-track="ver_telas">
+            Ver telas do sistema
+          </a>
+          <p class="cta-note">Download imediato &bull; Sem cartão &bull; Sem compromisso</p>
+        </div>
+      </div>
+
+      <div class="hero-visual" aria-label="Prévia do FTHEC ERP Enterprise">
+        <div class="screen-stack">
+          <div class="screen-main">
+            <img src="screenshots/pos.png" alt="Tela do PDV do FTHEC ERP Enterprise" width="1001" height="678" fetchpriority="high">
+          </div>
+          <div class="floating-card" aria-label="Benefício principal">
+            <strong>Caixa, estoque e vendas</strong>
+            <span>Operação reunida em uma tela simples para a equipe.</span>
+          </div>
+          <div class="mini-card">
+            <img src="screenshots/products.png" alt="Tela de cadastro de produtos" width="999" height="677">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap trust-row" aria-label="Motivos para testar">
+      <div class="trust-card reveal">
+        <b>Sem etapa extra</b>
+        <span>O botão principal inicia o download do instalador. Menos cliques, menos abandono.</span>
+      </div>
+      <div class="trust-card reveal">
+        <b>Feito para rotina real</b>
+        <span>Cadastro de produtos, caixa, estoque e relatórios para comércio e serviços.</span>
+      </div>
+      <div class="trust-card reveal">
+        <b>Teste no próprio PC</b>
+        <span>Instale, abra o sistema e valide se o fluxo atende sua empresa.</span>
+      </div>
+    </div>
+
+    <section id="recursos">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="section-kicker">O que o sistema resolve</span>
+          <h2>Menos planilha. Mais controle do negócio.</h2>
+          <p>O visitante que veio do Instagram precisa entender em segundos o que está baixando. Por isso a página mostra tarefas concretas, não apenas promessa genérica de ERP.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-card reveal">
+            <h3>PDV e caixa</h3>
+            <p>Venda com busca rápida por produto, carrinho, quantidade e baixa automática no estoque.</p>
+          </article>
+          <article class="feature-card reveal">
+            <h3>Estoque</h3>
+            <p>Acompanhe entradas, saídas, ajustes manuais e produtos com baixo saldo.</p>
+          </article>
+          <article class="feature-card reveal">
+            <h3>Produtos e clientes</h3>
+            <p>Cadastre itens, fornecedores e clientes para organizar a operação em um só lugar.</p>
+          </article>
+          <article class="feature-card reveal">
+            <h3>Relatórios</h3>
+            <p>Veja resumo de movimentações, vendas e indicadores para decidir com mais segurança.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="telas">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="section-kicker">Telas reais do sistema</span>
+          <h2>Mostre o produto antes de pedir o clique.</h2>
+          <p>Imagens reais aumentam confiança e deixam claro que o visitante está baixando um sistema funcional para testar.</p>
+        </div>
+
+        <div class="gallery">
+          <figure class="shot shot-main reveal">
+            <img src="screenshots/dashboard.png" alt="Dashboard gerencial do FTHEC ERP Enterprise" width="993" height="669" loading="lazy">
+            <figcaption>Dashboard gerencial <span>Visão rápida da empresa</span></figcaption>
+          </figure>
+
+          <div class="shot-stack">
+            <figure class="shot reveal">
+              <img src="screenshots/pos.png" alt="PDV e caixa do FTHEC ERP Enterprise" width="1001" height="678" loading="lazy">
+              <figcaption>PDV e caixa <span>Venda e baixa de estoque</span></figcaption>
+            </figure>
+            <figure class="shot reveal">
+              <img src="screenshots/reports.png" alt="Relatórios do FTHEC ERP Enterprise" width="995" height="667" loading="lazy">
+              <figcaption>Relatórios <span>Indicadores e histórico</span></figcaption>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="como-funciona">
+      <div class="wrap">
+        <div class="process reveal">
+          <div>
+            <span class="section-kicker">Fluxo ideal para anúncios</span>
+            <h2>Clique, download, teste.</h2>
+            <p>Para tráfego vindo do Instagram, cada etapa extra derruba conversão. A chamada principal desta página remove formulário antes do download e deixa a decisão para depois do teste.</p>
+          </div>
+
+          <div class="steps">
+            <div class="step">
+              <b>Baixe o instalador</b>
+              <span>O CTA principal aponta direto para o arquivo do FTHEC ERP Enterprise.</span>
+            </div>
+            <div class="step">
+              <b>Instale no Windows</b>
+              <span>O cliente abre o sistema e testa PDV, estoque e relatórios.</span>
+            </div>
+            <div class="step">
+              <b>Converse depois</b>
+              <span>Suporte e diagnóstico entram após o cliente entender valor.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="cta-panel reveal">
+          <div>
+            <span class="section-kicker">Teste sem atrito</span>
+            <h2>Comece pelo download grátis.</h2>
+            <p>Se o visitante veio procurando ERP, PDV ou controle de estoque, o próximo passo precisa ser óbvio: baixar e testar.</p>
+          </div>
+          <a class="button button-primary js-download-link" href="../dist/installer/FTHEC_ERP_Setup_0.1.0.exe" download data-track="download_final">
+            BAIXAR ERP GRÁTIS
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="section-kicker">Dúvidas comuns</span>
+          <h2>Responda antes da objeção.</h2>
+        </div>
+
+        <div class="faq-grid">
+          <details class="reveal" open>
+            <summary>Preciso de cartão?</summary>
+            <p>Não. A proposta do teste é baixar, instalar e validar o sistema antes de qualquer compromisso comercial.</p>
+          </details>
+          <details class="reveal">
+            <summary>Funciona para comércio pequeno?</summary>
+            <p>Sim. A comunicação foi ajustada para loja, vendas, estoque, PDV, clientes e relatórios, que são buscas comuns de pequenos negócios.</p>
+          </details>
+          <details class="reveal">
+            <summary>O download é imediato?</summary>
+            <p>Sim. Publique o instalador em uma URL pública e mantenha o CTA apontando diretamente para esse arquivo.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <span>FTHEC ERP Enterprise - Sistema ERP/PDV para comércio e serviços.</span>
+      <span>Controle estoque, vendas, financeiro, clientes e relatórios.</span>
+    </div>
+  </footer>
+
+  <script>
+    const downloadTemplate = document.getElementById("download-url");
+    const downloadUrl = downloadTemplate.content.textContent.trim();
+
+    document.querySelectorAll(".js-download-link").forEach((link) => {
+      link.href = downloadUrl;
+    });
+
+    function trackEvent(name) {
+      if (typeof window.gtag === "function") {
+        window.gtag("event", name, {
+          event_category: "landing_page",
+          event_label: "fthec_erp",
+          transport_type: "beacon"
+        });
+      }
+    }
+
+    document.querySelectorAll("[data-track]").forEach((element) => {
+      element.addEventListener("click", () => trackEvent(element.dataset.track));
+    });
+
+    const revealElements = document.querySelectorAll(".reveal");
+
+    if ("IntersectionObserver" in window) {
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.14 });
+
+      revealElements.forEach((element) => observer.observe(element));
+    } else {
+      revealElements.forEach((element) => element.classList.add("is-visible"));
+    }
+  </script>
+</body>
+</html>
+
+

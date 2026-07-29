@@ -4,6 +4,12 @@ class EventBus(QObject):
     # --- SINAIS NATIVOS PYSIDE6 (Necessários para .connect) ---
     products_changed = Signal()
     stock_changed = Signal()      
+    people_changed = Signal(object)
+    customers_changed = Signal(object)
+    beauty_appointments_changed = Signal(object)
+    beauty_payments_changed = Signal(object)
+    beauty_catalog_changed = Signal(object)
+    delivery_orders_changed = Signal(object)
     cart_updated = Signal()
     sale_completed = Signal(dict)
     stock_updated = Signal(int)

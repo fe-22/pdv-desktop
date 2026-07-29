@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt
 
-from reportlab.graphics.barcode import qr
+from reportlab.graphics.barcode import createBarcodeDrawing, qr
 from reportlab.graphics.barcode import code128
 from reportlab.graphics import renderPDF
 from reportlab.graphics.shapes import Drawing
@@ -18,6 +18,16 @@ from reportlab.pdfgen import canvas
 
 from app.clients.api_client import ApiClient
 from app.utils.pdf_generator import PDFGenerator
+
+LABEL_WIDTH_MM = 95
+LABEL_HEIGHT_MM = 60
+LABEL_PADDING_MM = 4
+LABEL_QR_SIZE_MM = 11
+LABEL_BARCODE_HEIGHT_MM = 30
+
+BARCODE_TARGET_BAR_WIDTH_MM = 0.50
+BARCODE_MIN_BAR_WIDTH_MM = 0.33
+
 
 class InventoryPage(QWidget):
     def __init__(self, api_base_url: str, bus=None):
@@ -71,6 +81,9 @@ class InventoryPage(QWidget):
         self.btn_print_label_all = QPushButton("Imprimir etiquetas em lote")
         self.btn_print_label_all.clicked.connect(self.print_qrcode_label_all)
 
+        self.btn_barcode_list = QPushButton("Lista códigos (PDF)")
+        self.btn_barcode_list.clicked.connect(self.export_barcode_list_pdf)
+
         self.btn_export.setStyleSheet("background-color: #34495e; color: white; padding: 10px;")
         
         tools.addWidget(self.search_bar, stretch=2)
@@ -78,13 +91,14 @@ class InventoryPage(QWidget):
         tools.addStretch()
         tools.addWidget(self.btn_print_label_selected)
         tools.addWidget(self.btn_print_label_all)
+        tools.addWidget(self.btn_barcode_list)
         tools.addWidget(self.btn_export)
         layout.addLayout(tools)
 
         # --- TABELA DE ESTOQUE ---
-        self.table = QTableWidget(0, 6)
+        self.table = QTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels([
-            "SKU", "Produto", "Categoria", "Mínimo", "Atual", "Status Visual"
+            "SKU", "Código barras", "Produto", "Categoria", "Mínimo", "Atual", "Status Visual"
         ])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.setStyleSheet("""
@@ -135,14 +149,15 @@ class InventoryPage(QWidget):
         lay.addWidget(lbl_v)
         return card
 
-    def add_inventory_row(self, sku, name, cat, min_q, current_q):
+    def add_inventory_row(self, sku, barcode, name, cat, min_q, current_q):
         row = self.table.rowCount()
         self.table.insertRow(row)
         self.table.setItem(row, 0, QTableWidgetItem(sku))
-        self.table.setItem(row, 1, QTableWidgetItem(name))
-        self.table.setItem(row, 2, QTableWidgetItem(cat))
-        self.table.setItem(row, 3, QTableWidgetItem(str(min_q)))
-        self.table.setItem(row, 4, QTableWidgetItem(str(current_q)))
+        self.table.setItem(row, 1, QTableWidgetItem(barcode))
+        self.table.setItem(row, 2, QTableWidgetItem(name))
+        self.table.setItem(row, 3, QTableWidgetItem(cat))
+        self.table.setItem(row, 4, QTableWidgetItem(str(min_q)))
+        self.table.setItem(row, 5, QTableWidgetItem(str(current_q)))
         
         # Barra de Progresso Visual do Estoque
         progress = QProgressBar()
@@ -155,7 +170,7 @@ class InventoryPage(QWidget):
         else:
             progress.setStyleSheet("QProgressBar::chunk { background-color: #2ecc71; }")
             
-        self.table.setCellWidget(row, 5, progress)
+        self.table.setCellWidget(row, 6, progress)
 
     def refresh_data(self):
         try:
@@ -183,17 +198,18 @@ class InventoryPage(QWidget):
         for p in self._products:
             name = str(p.get("name") or "")
             sku = str(p.get("sku") or "")
+            barcode = str(p.get("barcode") or "")
             category = str(p.get("type") or "Produto")
             min_q = int(p.get("min_stock", 0) or 0)
             current_q = int(p.get("stock_qty", 0) or 0)
 
-            haystack = f"{name} {sku} {category}".lower()
+            haystack = f"{name} {sku} {barcode} {category}".lower()
             if term and term not in haystack:
                 continue
             if only_low and current_q > min_q:
                 continue
 
-            self.add_inventory_row(sku or "-", name, category, max(min_q, 1), current_q)
+            self.add_inventory_row(sku or "-", barcode or "-", name, category, max(min_q, 1), current_q)
 
     def export_inventory_pdf(self):
         try:
@@ -212,12 +228,110 @@ class InventoryPage(QWidget):
         except Exception as e:
             QMessageBox.critical(self, "Erro", f"Falha ao exportar inventário:\n{e}")
 
+    @staticmethod
+    def _barcode_value(product: dict) -> str:
+        return str(product.get("barcode") or product.get("sku") or product.get("id") or "").strip()
+
+    @staticmethod
+    def _draw_linear_barcode(c: canvas.Canvas, value: str, x: float, y: float, max_w: float, bar_h: float):
+        value = str(value or "").strip()
+        if not value:
+            return
+
+        if value.isdigit() and len(value) == 13:
+            barcode = createBarcodeDrawing(
+                "EAN13",
+                value=value,
+                barHeight=bar_h,
+                barWidth=BARCODE_TARGET_BAR_WIDTH_MM * mm,
+            )
+        elif value.isdigit() and len(value) == 8:
+            barcode = createBarcodeDrawing(
+                "EAN8",
+                value=value,
+                barHeight=bar_h,
+                barWidth=BARCODE_TARGET_BAR_WIDTH_MM * mm,
+            )
+        else:
+            barcode = None
+            for bar_width_mm in (0.65, 0.60, 0.55, 0.50, 0.45, 0.40, 0.35, 0.33):
+                bar_width = bar_width_mm * mm
+                candidate = code128.Code128(value, barHeight=bar_h, barWidth=bar_width)
+                if candidate.width <= max_w:
+                    barcode = candidate
+                    break
+            if barcode is None:
+                barcode = code128.Code128(
+                    value,
+                    barHeight=bar_h,
+                    barWidth=BARCODE_MIN_BAR_WIDTH_MM * mm,
+                )
+
+        barcode_x = x + max((max_w - barcode.width) / 2, 0)
+        barcode.drawOn(c, barcode_x, y)
+
+    def _generate_barcode_list_pdf(self, products: list[dict], output_file: str) -> str:
+        c = canvas.Canvas(output_file, pagesize=A4)
+        page_w, page_h = A4
+        margin = 12 * mm
+        y = page_h - margin
+
+        def draw_header():
+            nonlocal y
+            c.setFont("Helvetica-Bold", 13)
+            c.drawString(margin, y, "Lista de códigos de barras")
+            y -= 8 * mm
+            c.setFont("Helvetica", 8)
+            c.drawString(margin, y, datetime.now().strftime("Gerado em %d/%m/%Y %H:%M"))
+            y -= 8 * mm
+
+        draw_header()
+        for product in products:
+            value = self._barcode_value(product)
+            if not value:
+                continue
+
+            row_h = 48 * mm
+            if y - row_h < margin:
+                c.showPage()
+                y = page_h - margin
+                draw_header()
+
+            name = str(product.get("name") or "")[:70]
+            sku = str(product.get("sku") or "-")
+            c.setFont("Helvetica-Bold", 8)
+            c.drawString(margin, y, name)
+            c.setFont("Helvetica", 7)
+            c.drawString(margin, y - 4 * mm, f"SKU: {sku} | Código: {value}")
+
+            self._draw_linear_barcode(c, value, margin, y - 39 * mm, page_w - 2 * margin, 30 * mm)
+            y -= row_h
+
+        c.save()
+        return str(Path(output_file).resolve())
+
+    def export_barcode_list_pdf(self):
+        products = [p for p in self._products if self._barcode_value(p)]
+        if not products:
+            QMessageBox.warning(self, "Códigos de barras", "Não há produtos com SKU ou código de barras para exportar.")
+            return
+
+        default_name = f"Lista_Codigos_Barras_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+        output, _ = QFileDialog.getSaveFileName(self, "Salvar lista de códigos", default_name, "PDF (*.pdf)")
+        if not output:
+            return
+        try:
+            path = self._generate_barcode_list_pdf(products, output)
+            QMessageBox.information(self, "Lista gerada", f"PDF gerado:\n{path}")
+        except Exception as e:
+            QMessageBox.critical(self, "Erro", f"Falha ao gerar lista de códigos:\n{e}")
+
     def _selected_product(self):
         row = self.table.currentRow()
         if row < 0:
             return None
         sku = self.table.item(row, 0).text()
-        name = self.table.item(row, 1).text()
+        name = self.table.item(row, 2).text()
         for p in self._products:
             if (p.get("sku") or "-") == sku and (p.get("name") or "") == name:
                 return p
@@ -245,38 +359,44 @@ class InventoryPage(QWidget):
         return f"ID:{pid}|SKU:{sku}|NOME:{name}|BARCODE:{barcode}"
 
     def _draw_label(self, c: canvas.Canvas, x: float, y: float, w: float, h: float, product: dict):
-        c.setFont("Helvetica-Bold", 8)
-        c.drawString(x + 2 * mm, y + h - 6 * mm, (product.get("name") or "")[:28])
-        c.setFont("Helvetica", 7)
-        c.drawString(x + 2 * mm, y + h - 10 * mm, f"SKU: {product.get('sku') or '-'}")
-        c.drawString(x + 2 * mm, y + h - 14 * mm, f"R$ {float(product.get('price', 0.0) or 0.0):.2f}")
+        barcode_value = self._barcode_value(product)
+        padding = LABEL_PADDING_MM * mm
+        qr_size = LABEL_QR_SIZE_MM * mm
+        barcode_h = LABEL_BARCODE_HEIGHT_MM * mm
+
+        c.setFont("Helvetica-Bold", 9)
+        c.drawString(x + padding, y + h - 7 * mm, (product.get("name") or "")[:36])
+        c.setFont("Helvetica", 8)
+        c.drawString(x + padding, y + h - 12 * mm, f"SKU: {product.get('sku') or '-'}")
+        c.drawString(x + padding, y + h - 17 * mm, f"R$ {float(product.get('price', 0.0) or 0.0):.2f}")
 
         qr_widget = qr.QrCodeWidget(self._qrcode_payload(product))
         bounds = qr_widget.getBounds()
-        size = min(w - 8 * mm, h - 24 * mm)
-        sx = size / (bounds[2] - bounds[0])
-        sy = size / (bounds[3] - bounds[1])
-        drawing = Drawing(size, size, transform=[sx, 0, 0, sy, 0, 0])
+        sx = qr_size / (bounds[2] - bounds[0])
+        sy = qr_size / (bounds[3] - bounds[1])
+        drawing = Drawing(qr_size, qr_size, transform=[sx, 0, 0, sy, 0, 0])
         drawing.add(qr_widget)
-        qr_y = y + 8 * mm
-        renderPDF.draw(drawing, c, x + (w - size) / 2, qr_y)
+        renderPDF.draw(drawing, c, x + w - qr_size - padding, y + h - qr_size - 5 * mm)
 
-        barcode_value = str(product.get("barcode") or product.get("sku") or product.get("id") or "").strip()
         if barcode_value:
-            barcode = code128.Code128(barcode_value, barHeight=5 * mm, barWidth=0.35)
-            barcode_x = x + (w - barcode.width) / 2
-            barcode_y = y + 2 * mm
-            barcode.drawOn(c, barcode_x, barcode_y)
-            c.setFont("Helvetica", 6)
-            c.drawCentredString(x + w / 2, y + 1.2 * mm, barcode_value[:36])
+            self._draw_linear_barcode(
+                c,
+                barcode_value,
+                x + padding,
+                y + 10 * mm,
+                w - 2 * padding,
+                barcode_h,
+            )
+            c.setFont("Helvetica", 9)
+            c.drawCentredString(x + w / 2, y + 5 * mm, barcode_value[:36])
 
     def _generate_qrcode_labels_pdf(self, products: list[dict], output_file: str) -> str:
         c = canvas.Canvas(output_file, pagesize=A4)
         page_w, page_h = A4
-        label_w = 50 * mm
-        label_h = 35 * mm
-        margin_x = 10 * mm
-        margin_y = 10 * mm
+        label_w = LABEL_WIDTH_MM * mm
+        label_h = LABEL_HEIGHT_MM * mm
+        margin_x = 5 * mm
+        margin_y = 5 * mm
         gap_x = 5 * mm
         gap_y = 5 * mm
         cols = int((page_w - 2 * margin_x + gap_x) // (label_w + gap_x))

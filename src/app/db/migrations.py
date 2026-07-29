@@ -2,6 +2,7 @@ import sqlite3
 import os
 
 from app.core.config import legacy_db_candidates
+from app.db.clients_schema import CLIENT_COLUMNS, ensure_clients_schema
 
 
 def _safe_print(message):
@@ -17,6 +18,8 @@ class MigrationEngine:
         # Garante o caminho absoluto
         abs_path = os.path.abspath(db_path)
         _safe_print(f"🔍 Auditando banco de dados em: {abs_path}")
+
+        ensure_clients_schema(abs_path)
         
         conn = sqlite3.connect(abs_path)
         cursor = conn.cursor()
@@ -24,6 +27,7 @@ class MigrationEngine:
         # 1. Garante Tabelas Essenciais (INCLUINDO stock_moves)
         cursor.execute("CREATE TABLE IF NOT EXISTS products (id INTEGER PRIMARY KEY AUTOINCREMENT)")
         cursor.execute("CREATE TABLE IF NOT EXISTS sales (id INTEGER PRIMARY KEY AUTOINCREMENT)")
+        cursor.execute("CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT)")
         cursor.execute("CREATE TABLE IF NOT EXISTS employees (id INTEGER PRIMARY KEY, name TEXT)")
         cursor.execute("CREATE TABLE IF NOT EXISTS db_version (version INTEGER)")
         cursor.execute("""
@@ -34,6 +38,8 @@ class MigrationEngine:
                 phone TEXT,
                 email TEXT,
                 document TEXT,
+                credit_limit REAL NOT NULL DEFAULT 0,
+                employee_role TEXT NOT NULL DEFAULT '',
                 is_manager INTEGER NOT NULL DEFAULT 0
             )
         """)
@@ -49,6 +55,84 @@ class MigrationEngine:
                 total_value REAL NOT NULL DEFAULT 0,
                 purchased_at TEXT NOT NULL
             )
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS financial_receivables (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sale_id INTEGER,
+                customer_id INTEGER,
+                customer_name TEXT NOT NULL,
+                installment_no INTEGER NOT NULL DEFAULT 1,
+                installment_count INTEGER NOT NULL DEFAULT 1,
+                due_date TEXT NOT NULL,
+                amount REAL NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'open',
+                payment_method TEXT NOT NULL DEFAULT 'carne',
+                notes TEXT,
+                created_at TEXT NOT NULL,
+                paid_at TEXT,
+                approved_by_manager_id TEXT,
+                approved_by_manager_name TEXT,
+                approval_reason TEXT,
+                approved_at TEXT,
+                paid_amount REAL NOT NULL DEFAULT 0,
+                remaining_amount REAL,
+                paid_by TEXT
+            )
+        """)
+        cursor.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_financial_receivables_sale_installment
+            ON financial_receivables (sale_id, installment_no)
+            WHERE sale_id IS NOT NULL
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS reseller_consignments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                reseller_id INTEGER NOT NULL,
+                reseller_name TEXT NOT NULL,
+                product_id INTEGER NOT NULL,
+                product_name TEXT NOT NULL,
+                product_sku TEXT,
+                grade TEXT,
+                qty INTEGER NOT NULL DEFAULT 0,
+                unit_price REAL NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'Em consignação',
+                notes TEXT,
+                created_at TEXT NOT NULL,
+                closed_at TEXT,
+                final_customer_id INTEGER,
+                final_customer_name TEXT,
+                final_customer_phone TEXT,
+                sold_at TEXT
+            )
+        """)
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_reseller_consignments_reseller_status
+            ON reseller_consignments (reseller_id, status)
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS delivery_orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sale_id INTEGER NOT NULL UNIQUE,
+                sale_code TEXT,
+                customer_id INTEGER,
+                customer_name TEXT NOT NULL,
+                customer_phone TEXT,
+                delivery_address TEXT NOT NULL,
+                delivery_reference TEXT,
+                carrier TEXT,
+                freight_value REAL NOT NULL DEFAULT 0,
+                delivery_status TEXT NOT NULL DEFAULT 'Aguardando separacao',
+                tracking_code TEXT,
+                package_count INTEGER NOT NULL DEFAULT 1,
+                notes TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT
+            )
+        """)
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_delivery_orders_status
+            ON delivery_orders (delivery_status, created_at)
         """)
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS cash_sessions (
@@ -72,6 +156,32 @@ class MigrationEngine:
                 value REAL NOT NULL DEFAULT 0,
                 reason TEXT,
                 timestamp TEXT NOT NULL
+            )
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS return_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sale_id INTEGER NOT NULL,
+                sale_item_id INTEGER NOT NULL,
+                product_id INTEGER NOT NULL,
+                qty INTEGER NOT NULL,
+                value REAL NOT NULL DEFAULT 0,
+                credit_id INTEGER,
+                created_at TEXT NOT NULL,
+                return_method TEXT NOT NULL DEFAULT 'credit',
+                reason TEXT
+            )
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS beauty_payments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                description TEXT NOT NULL,
+                category TEXT,
+                amount REAL NOT NULL DEFAULT 0,
+                paid_at TEXT NOT NULL,
+                notes TEXT,
+                owner_login TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
         """)
         cursor.execute("""
@@ -115,6 +225,10 @@ class MigrationEngine:
             ("products", "ipi_rate", "REAL DEFAULT 0"),
             ("products", "icms_rate", "REAL DEFAULT 0"),
             ("products", "photo_path", "TEXT"),
+            ("products", "category", "TEXT"),
+            ("products", "brand", "TEXT"),
+            ("products", "collection", "TEXT"),
+            ("products", "attributes", "TEXT"),
             ("products", "grade", "TEXT"),
             ("products", "color", "TEXT"),
             ("products", "has_grade", "INTEGER NOT NULL DEFAULT 0"),
@@ -134,7 +248,51 @@ class MigrationEngine:
             ("sale_items", "size", "TEXT"),
             ("sale_items", "color", "TEXT"),
             ("sale_items", "unit_price", "REAL DEFAULT 0"),
+            ("sale_items", "product_name", "TEXT"),
+            ("people", "credit_limit", "REAL NOT NULL DEFAULT 0"),
+            ("people", "employee_role", "TEXT NOT NULL DEFAULT ''"),
             ("people", "is_manager", "INTEGER NOT NULL DEFAULT 0"),
+            ("financial_receivables", "approved_by_manager_id", "TEXT"),
+            ("financial_receivables", "approved_by_manager_name", "TEXT"),
+            ("financial_receivables", "approval_reason", "TEXT"),
+            ("financial_receivables", "approved_at", "TEXT"),
+            ("financial_receivables", "paid_amount", "REAL NOT NULL DEFAULT 0"),
+            ("financial_receivables", "remaining_amount", "REAL"),
+            ("financial_receivables", "paid_by", "TEXT"),
+            ("return_records", "return_method", "TEXT NOT NULL DEFAULT 'credit'"),
+            ("return_records", "reason", "TEXT"),
+            ("reseller_consignments", "grade", "TEXT"),
+            ("reseller_consignments", "final_customer_id", "INTEGER"),
+            ("reseller_consignments", "final_customer_name", "TEXT"),
+            ("reseller_consignments", "final_customer_phone", "TEXT"),
+            ("reseller_consignments", "sold_at", "TEXT"),
+            ("delivery_orders", "sale_id", "INTEGER"),
+            ("delivery_orders", "sale_code", "TEXT"),
+            ("delivery_orders", "customer_id", "INTEGER"),
+            ("delivery_orders", "customer_name", "TEXT NOT NULL DEFAULT 'Cliente'"),
+            ("delivery_orders", "customer_phone", "TEXT"),
+            ("delivery_orders", "delivery_address", "TEXT NOT NULL DEFAULT ''"),
+            ("delivery_orders", "delivery_reference", "TEXT"),
+            ("delivery_orders", "carrier", "TEXT"),
+            ("delivery_orders", "freight_value", "REAL NOT NULL DEFAULT 0"),
+            ("delivery_orders", "delivery_status", "TEXT NOT NULL DEFAULT 'Aguardando separacao'"),
+            ("delivery_orders", "tracking_code", "TEXT"),
+            ("delivery_orders", "package_count", "INTEGER NOT NULL DEFAULT 1"),
+            ("delivery_orders", "notes", "TEXT"),
+            ("delivery_orders", "created_at", "TEXT NOT NULL DEFAULT ''"),
+            ("delivery_orders", "updated_at", "TEXT"),
+            ("suppliers", "name", "TEXT"),
+            ("suppliers", "document", "TEXT"),
+            ("suppliers", "phone", "TEXT"),
+            ("suppliers", "email", "TEXT"),
+            ("suppliers", "address", "TEXT"),
+            ("beauty_payments", "description", "TEXT"),
+            ("beauty_payments", "category", "TEXT"),
+            ("beauty_payments", "amount", "REAL NOT NULL DEFAULT 0"),
+            ("beauty_payments", "paid_at", "TEXT"),
+            ("beauty_payments", "notes", "TEXT"),
+            ("beauty_payments", "owner_login", "TEXT"),
+            ("beauty_payments", "created_at", "TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"),
         ]
 
         _safe_print("🛠️ Iniciando verificação coluna-por-coluna...")
@@ -154,6 +312,16 @@ class MigrationEngine:
                     _safe_print(f"   ❌ Erro ao criar '{col}': {e}")
 
         try:
+            cursor.execute(
+                """
+                UPDATE people
+                   SET employee_role = CASE
+                        WHEN person_type = 'Funcionário' AND COALESCE(is_manager, 0) = 1 THEN 'Gerente'
+                        WHEN person_type = 'Funcionário' AND TRIM(COALESCE(employee_role, '')) = '' THEN 'Caixa'
+                        ELSE COALESCE(employee_role, '')
+                   END
+                """
+            )
             cursor.execute(
                 """
                 UPDATE sale_items
@@ -209,11 +377,80 @@ class MigrationEngine:
             conn.commit()
             return True
 
+        def merge_clients_from_legacy(legacy_connection, update_existing=False):
+            if not ensure_target_table_from_legacy(legacy_connection, "clients"):
+                return 0
+
+            legacy_cols = set(table_columns(legacy_connection, "clients"))
+            target_cols = set(table_columns(conn, "clients"))
+            common_cols = [
+                col
+                for col in CLIENT_COLUMNS
+                if col != "id" and col in legacy_cols and col in target_cols
+            ]
+            if "login" not in common_cols:
+                return 0
+
+            quoted_cols = ", ".join(quote_identifier(col) for col in common_cols)
+            rows = legacy_connection.execute(
+                f"""
+                SELECT {quoted_cols}
+                  FROM clients
+                 WHERE login IS NOT NULL AND trim(login) <> ''
+                """
+            ).fetchall()
+            if not rows:
+                return 0
+
+            login_index = common_cols.index("login")
+            changed = 0
+            for row in rows:
+                login = str(row[login_index] or "").strip()
+                if not login:
+                    continue
+
+                existing = cursor.execute(
+                    "SELECT id FROM clients WHERE lower(trim(login)) = lower(trim(?))",
+                    (login,),
+                ).fetchone()
+                values = list(row)
+                values[login_index] = login
+
+                if existing:
+                    if not update_existing:
+                        continue
+                    update_cols = [col for col in common_cols if col != "login"]
+                    if not update_cols:
+                        continue
+                    assignments = ", ".join(
+                        f"{quote_identifier(col)}=?" for col in update_cols
+                    )
+                    update_values = [
+                        values[common_cols.index(col)] for col in update_cols
+                    ]
+                    update_values.append(existing[0])
+                    cursor.execute(
+                        f"UPDATE clients SET {assignments} WHERE id=?",
+                        update_values,
+                    )
+                else:
+                    placeholders = ", ".join("?" for _ in common_cols)
+                    cursor.execute(
+                        f"INSERT INTO clients ({quoted_cols}) VALUES ({placeholders})",
+                        values,
+                    )
+                changed += 1
+
+            conn.commit()
+            return changed
+
         def migrate_legacy_db(legacy_path):
             legacy_abs = os.path.abspath(str(legacy_path))
             if not os.path.exists(legacy_abs) or legacy_abs == abs_path:
                 return
 
+            normalized_legacy = legacy_abs.replace("\\", "/").lower()
+            update_seed_clients = normalized_legacy.endswith("/seed/storage.db")
             legacy = None
             migrated_tables = 0
             try:
@@ -226,6 +463,14 @@ class MigrationEngine:
                 ]
                 for table_name in legacy_tables:
                     try:
+                        if table_name == "clients":
+                            merged_clients = merge_clients_from_legacy(
+                                legacy,
+                                update_existing=update_seed_clients,
+                            )
+                            if merged_clients:
+                                migrated_tables += 1
+                            continue
                         if not ensure_target_table_from_legacy(legacy, table_name):
                             continue
                         legacy_cols = table_columns(legacy, table_name)

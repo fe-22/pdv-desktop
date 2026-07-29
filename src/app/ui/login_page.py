@@ -29,7 +29,7 @@ class LoginPage(QWidget):
         card_layout.setSpacing(12)
 
         # Cabeçalho
-        title = QLabel("FTHEC ERP")
+        title = QLabel("FTHEC ERP Enterprise")
         title.setStyleSheet("font-size: 26px; font-weight: 900; color: #2c3e50; background: transparent;")
         title.setAlignment(Qt.AlignCenter)
         

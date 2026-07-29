@@ -1,7 +1,7 @@
 {
-  "version": "0.1.0",
-  "download_url": "https://example.com/FTHEC_ERP_Setup_0.1.0.exe",
-  "sha256": "cec752eb0c61c5eb048a0ca2013c12e86ad1f4926199dc4a8886e01177d58724",
-  "notes": "Pacote com melhorias de vale credito, cupom 80mm e fechamento de caixa.",
+  "version": "0.1.5",
+  "download_url": "https://example.com/FTHEC_ERP_Setup_0.1.5.exe",
+  "sha256": "45c5c1b9c2484f8a130b51f3c60b290d9cd428afdeb252c64f080fa606534cfe",
+  "notes": "Atualizacao com melhorias no PDV e financeiro: devolucao com baixa de parcelas do carne, comprovantes de devolucao e pagamento de carne, consulta de carne por cliente, produto sem cadastro no PDV, resumo de vendas do dia, sangria de caixa e ajustes visuais no cadastro de produtos e botoes do caixa.",
   "mandatory": false
 }

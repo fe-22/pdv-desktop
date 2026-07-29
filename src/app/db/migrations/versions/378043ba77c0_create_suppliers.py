@@ -15,15 +15,20 @@ branch_labels = None
 depends_on = None
 
 
+def _has_table(table_name: str) -> bool:
+    return sa.inspect(op.get_bind()).has_table(table_name)
+
+
 def upgrade() -> None:
-    op.create_table(
-        "suppliers",
-        sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("name", sa.String(length=120), nullable=False, unique=True),
-        sa.Column("document", sa.String(length=30), nullable=True),
-        sa.Column("phone", sa.String(length=30), nullable=True),
-        sa.Column("email", sa.String(length=120), nullable=True),
-    )
+    if not _has_table("suppliers"):
+        op.create_table(
+            "suppliers",
+            sa.Column("id", sa.Integer(), primary_key=True),
+            sa.Column("name", sa.String(length=120), nullable=False, unique=True),
+            sa.Column("document", sa.String(length=30), nullable=True),
+            sa.Column("phone", sa.String(length=30), nullable=True),
+            sa.Column("email", sa.String(length=120), nullable=True),
+        )
 
 
 def downgrade() -> None:

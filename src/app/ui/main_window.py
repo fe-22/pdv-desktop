@@ -33,6 +33,7 @@ from app.ui.manual_purchase_page import ManualPurchasePage
 from app.ui.inventory_page import InventoryPage
 from app.ui.fiscal_page import FiscalPage 
 from app.ui.event_bus import EventBus
+from app.ui.delivery_page import DeliveryPage
 from app.clients.api_client import ApiClient
 
 # >>> IMPORTAÇÕES DE MÓDULOS DE ELITE <<<
@@ -40,11 +41,18 @@ from app.ui.customers_window import CustomersWindow
 from app.ui.fleet_page import FleetPage
 from app.ui.hr_page import HRPage 
 from app.ui.crm_page import CRMPage 
+from app.ui.beauty_salon_page import BeautySalonPage
 from app.ui.quality_page import QualityPage 
 from app.ui.production_page import ProductionPage 
 from app.ui.monitoring_page import MonitoringPage # >>> NOVO MÓDULO NUVEM <<<
 from app.core.config import settings, PROJECT_ROOT
 from app.core.auth import current_session
+from app.core.activation import (
+    hash_password,
+    is_password_hash,
+    verify_password,
+)
+from app.db.clients_schema import ensure_clients_schema
 from app.utils.audit_logger import AuditLogger
 from app.utils.lead_tracker import LeadTracker
 
@@ -186,7 +194,7 @@ class LoginPage(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.settings = QSettings("Fthec_Sistemas", "GlobusERP")
+        self.settings = QSettings("Fthec_Sistemas", "FTHECERPEnterprise")
         self.init_db_fallback() # INICIALIZA O BANCO LOCAL SE NÃO EXISTIR
         self.init_ui()
         self.load_last_user()
@@ -196,25 +204,27 @@ class LoginPage(QWidget):
         conn = None
         try:
             db_path = settings.db_file_path
+            ensure_clients_schema(db_path)
             conn = sqlite3.connect(db_path, timeout=2)
             cursor = conn.cursor()
             cursor.execute("PRAGMA busy_timeout = 2000")
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS clients (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    login TEXT UNIQUE,
-                    password TEXT,
-                    business_type TEXT,
-                    status TEXT
-                )
-            """)
             # Verifica se tem admin, se não, cria
             cursor.execute("SELECT count(*) FROM clients")
             if cursor.fetchone()[0] == 0:
                 print("🛠️ Criando usuário admin padrão no banco local...")
                 cursor.execute(
-                    "INSERT INTO clients (login, password, business_type, status) VALUES (?, ?, ?, ?)",
-                    ("admin", "admin", "vendas,financeiro,fiscal,estoque,frotas,rh,crm,producao,qualidade", "Ativo")
+                    """
+                    INSERT INTO clients (razao_social, nome_fantasia, login, password, business_type, status)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        "Administrador",
+                        "Administrador",
+                        "admin",
+                        hash_password("admin"),
+                        "vendas,financeiro,fiscal,estoque,frotas,rh,crm,salao,producao,qualidade",
+                        "Ativo",
+                    )
                 )
                 conn.commit()
             print("✅ Banco local de login inicializado.")
@@ -278,18 +288,15 @@ class LoginPage(QWidget):
         # --- LOGO PADRÃO (LOGIN) ---
         self.lbl_logo = QLabel()
         self.lbl_logo.setAlignment(Qt.AlignCenter)
+        self.lbl_logo.setMinimumHeight(175)
         pix = QPixmap(get_original_logo()) 
         if not pix.isNull():
-            self.lbl_logo.setPixmap(pix.scaled(150, 150, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            self.lbl_logo.setPixmap(pix.scaled(280, 175, Qt.KeepAspectRatio, Qt.SmoothTransformation))
         else:
-            self.lbl_logo.setText("FTHEC ERP")
-            self.lbl_logo.setStyleSheet("font-size: 24px; font-weight: bold; color: #2c3e50;")
-            
-        lbl_badge = QLabel("💳 Aproxime o Crachá ou Digite")
-        lbl_badge.setAlignment(Qt.AlignCenter)
-        lbl_badge.setStyleSheet("color: #2980b9; font-weight: bold; font-size: 14px; margin-top: 10px;")
+            self.lbl_logo.setText("FTHEC ERP Enterprise")
+            self.lbl_logo.setStyleSheet("font-size: 32px; font-weight: bold; color: #2c3e50;")
 
-        self.user = QLineEdit(); self.user.setPlaceholderText("Usuário ou Código do Crachá")
+        self.user = QLineEdit(); self.user.setPlaceholderText("Usuário")
         self.pwd = QLineEdit(); self.pwd.setPlaceholderText("Senha"); self.pwd.setEchoMode(QLineEdit.Password)
         
         # --- NOVO: SUPORTE A ENTER ---
@@ -319,7 +326,6 @@ class LoginPage(QWidget):
         btn_trial.clicked.connect(self.open_trial_form.emit)
 
         lay.addWidget(self.lbl_logo)
-        lay.addWidget(lbl_badge) 
         lay.addWidget(self.user)
         lay.addWidget(self.pwd)
         lay.addWidget(self.chk_remember)
@@ -382,10 +388,10 @@ class LoginPage(QWidget):
         if u.startswith("CRACHA:"):
             badge_code = u.split(":")[1]
             if badge_code == "001": # Código do Gerente Usina
-                current_session.start("Acesso Crachá 001", "admin", "vendas,financeiro,fiscal,estoque,frotas,rh,crm,producao,qualidade")
+                current_session.start("Acesso Crachá 001", "admin", "vendas,financeiro,fiscal,estoque,frotas,rh,crm,salao,producao,qualidade")
                 AuditLogger.log("LOGIN", "Acesso via crachá 001", level="INFO")
                 LeadTracker.register_event(login="cracha_001", display_name="Acesso Crachá 001", source="crachá", outcome="success", detail="Login via crachá 001")
-                self.login_success.emit("admin", "vendas,financeiro,fiscal,estoque,frotas,rh,crm,producao,qualidade")
+                self.login_success.emit("admin", "vendas,financeiro,fiscal,estoque,frotas,rh,crm,salao,producao,qualidade")
                 return
             elif badge_code == "002": # Código do Mecânico
                 current_session.start("Acesso Crachá 002", "admin", "oficina,estoque")
@@ -409,52 +415,61 @@ class LoginPage(QWidget):
 
         # Admin técnico do sistema (separado da base de clientes/licenças)
         if u == "admin" and p == self._get_system_admin_password():
-            current_session.start("admin", "admin", "vendas,financeiro,fiscal,estoque,frotas,rh,crm,producao,qualidade")
+            current_session.start("admin", "admin", "vendas,financeiro,fiscal,estoque,frotas,rh,crm,salao,producao,qualidade")
             AuditLogger.log("LOGIN", "Login admin do sistema", level="INFO")
             LeadTracker.register_event(login=u, display_name="admin", source="system_admin", outcome="success", detail="Login admin do sistema")
-            self.login_success.emit("admin", "vendas,financeiro,fiscal,estoque,frotas,rh,crm,producao,qualidade")
+            self.login_success.emit("admin", "vendas,financeiro,fiscal,estoque,frotas,rh,crm,salao,producao,qualidade")
             return
         
+        conn = None
         try:
             # Login via Banco de Dados Local (Licenças)
             conn = sqlite3.connect(settings.db_file_path)
             cursor = conn.cursor()
             cursor.execute(
                 """
-                SELECT razao_social, nome_fantasia, cnpj, endereco, numero, bairro, cidade, uf, telefone, email,
-                       business_type, status, expiry_date
+                SELECT login, razao_social, nome_fantasia, cnpj, endereco, numero, bairro, cidade, uf, telefone, email,
+                       password, business_type, status, expiry_date
                 FROM clients
-                WHERE login=? AND password=?
+                WHERE lower(trim(login)) = lower(trim(?))
+                LIMIT 1
                 """,
-                (u, p),
+                (u,),
             )
             res = cursor.fetchone()
-            conn.close()
 
-            if res:
-                company_row = res[:10]
-                modules_string, status, expiry_date = res[10], res[11], res[12]
+            if res and verify_password(p, res[11]):
+                canonical_login = str(res[0] or u).strip() or u
+                stored_password = str(res[11] or "")
+                if not is_password_hash(stored_password):
+                    try:
+                        cursor.execute("UPDATE clients SET password=? WHERE login=?", (hash_password(p), canonical_login))
+                        conn.commit()
+                    except Exception:
+                        pass
+                company_row = res[1:11]
+                modules_string, status, expiry_date = res[12], res[13], res[14]
                 modules_string = (modules_string or "").strip()
                 if not modules_string:
                     modules_string = "vendas,financeiro,estoque"
                 if status == "Bloqueado":
-                    AuditLogger.log("LOGIN_FAIL", f"Tentativa bloqueada para usuário '{u}'", level="WARNING")
-                    LeadTracker.register_event(login=u, display_name=u, source="login", outcome="blocked", detail="Licença bloqueada")
+                    AuditLogger.log("LOGIN_FAIL", f"Tentativa bloqueada para usuário '{canonical_login}'", level="WARNING")
+                    LeadTracker.register_event(login=canonical_login, display_name=canonical_login, source="login", outcome="blocked", detail="Licença bloqueada")
                     QMessageBox.warning(self, "Acesso Negado", "🚫 Sua licença está suspensa.\nContate o suporte FTHEC.")
                 else:
                     if expiry_date:
                         try:
                             if datetime.strptime(str(expiry_date), "%Y-%m-%d").date() < datetime.now().date():
-                                AuditLogger.log("LOGIN_FAIL", f"Licença vencida para usuário '{u}'", level="WARNING")
-                                LeadTracker.register_event(login=u, display_name=u, source="login", outcome="expired_license", detail=f"Licença vencida em {expiry_date}")
+                                AuditLogger.log("LOGIN_FAIL", f"Licença vencida para usuário '{canonical_login}'", level="WARNING")
+                                LeadTracker.register_event(login=canonical_login, display_name=canonical_login, source="login", outcome="expired_license", detail=f"Licença vencida em {expiry_date}")
                                 QMessageBox.warning(self, "Licença Vencida", f"Sua licença venceu em {expiry_date}.")
                                 return
                         except Exception:
                             pass
                     company_data = self._company_data_from_client_row(company_row)
-                    current_session.start(u, "admin", modules_string, **company_data)
-                    AuditLogger.log("LOGIN", f"Usuário '{u}' logado com sucesso", level="INFO")
-                    LeadTracker.register_event(login=u, display_name=u, source="login", outcome="success", detail="Login por credenciais")
+                    current_session.start(canonical_login, "admin", modules_string, **company_data)
+                    AuditLogger.log("LOGIN", f"Usuário '{canonical_login}' logado com sucesso", level="INFO")
+                    LeadTracker.register_event(login=canonical_login, display_name=canonical_login, source="login", outcome="success", detail="Login por credenciais")
                     self.login_success.emit("admin", modules_string)
             else:
                 AuditLogger.log("LOGIN_FAIL", f"Credenciais inválidas para usuário '{u}'", level="WARNING")
@@ -468,6 +483,9 @@ class LoginPage(QWidget):
                 AuditLogger.log("LOGIN", "Login fallback de emergência (admin/admin)", level="WARNING")
                 LeadTracker.register_event(login=u, display_name="admin", source="fallback", outcome="success", detail="Login fallback de emergência")
                 self.login_success.emit("admin", "vendas,financeiro")
+        finally:
+            if conn is not None:
+                conn.close()
 
 # ==========================================
 #  2. PORTAL (MOSTRA A LOGO DO CLIENTE)
@@ -514,6 +532,11 @@ class PortalPage(QWidget):
             lbl_company.setStyleSheet("font-size: 14px; font-weight: 600; color: #374151; background: transparent;")
             top.addWidget(lbl_company)
         top.addStretch()
+        btn_exit = QPushButton("Sair do sistema")
+        btn_exit.setCursor(Qt.PointingHandCursor)
+        btn_exit.setStyleSheet("background-color:#b91c1c; color:white; font-weight:700; padding:8px 12px; border-radius:6px;")
+        btn_exit.clicked.connect(self.main.exit_system)
+        top.addWidget(btn_exit)
         lay.addLayout(top)
 
         row1 = QHBoxLayout()
@@ -542,7 +565,9 @@ class PortalPage(QWidget):
         quick.addWidget(self._quick_btn("Produtos", self.main.open_products_page))
         quick.addWidget(self._quick_btn("Estoque/Etiquetas", lambda: self.main.open_workspace("estoque")))
         quick.addWidget(self._quick_btn("Pedidos", lambda: self.main.pages.setCurrentWidget(self.main.orders_page)))
+        quick.addWidget(self._quick_btn("Expedição", lambda: self.main.open_workspace("delivery")))
         quick.addWidget(self._quick_btn("Serviços", lambda: self.main.open_workspace("oficina")))
+        quick.addWidget(self._quick_btn("Salão", lambda: self.main.open_workspace("salao")))
         quick.addWidget(self._quick_btn("Frotas", lambda: self.main.open_workspace("frotas")))
         quick.addWidget(self._quick_btn("Fiscal", lambda: self.main.open_workspace("fiscal")))
         quick.addWidget(self._quick_btn("Financeiro", lambda: self.main.open_workspace("financeiro")))
@@ -836,7 +861,7 @@ class MainWindow(QMainWindow):
         self.client = ApiClient(api_base_url)
         self.current_role = None # Guarda papel para toolbar dinâmica
         
-        self.setWindowTitle("FTHEC Globus ERP v5.0 Enterprise")
+        self.setWindowTitle("FTHEC ERP Enterprise v5.0")
         self.resize(1280, 800)
         self.setMinimumSize(1024, 768)
         QApplication.instance().setStyleSheet("""
@@ -888,6 +913,7 @@ class MainWindow(QMainWindow):
         self.finance_page = FinancePage(self.client.base_url, bus=self.bus)
         self.inventory_page = InventoryPage(self.client.base_url, bus=self.bus)
         self.orders_page = OrdersPage(bus=self.bus, go_home_callback=self.return_to_portal)
+        self.delivery_page = DeliveryPage(bus=self.bus)
         self.purchases_page = PurchasesPage(bus=self.bus)
         self.manual_page = ManualPurchasePage(bus=self.bus)
         self.history_page = SalesHistoryPage(self.client.base_url, bus=self.bus, go_home_callback=self.return_to_portal)
@@ -901,6 +927,7 @@ class MainWindow(QMainWindow):
         self.fleet_page = None
         self.hr_page = None
         self.crm_page = None
+        self.beauty_salon_page = None
         self.quality_page = None
         self.production_page = None
         self.monitoring_page = None
@@ -910,7 +937,7 @@ class MainWindow(QMainWindow):
             self.prelogin_page, self.login_page, self.portal_page, self.master_page, 
             self.pos_page, self.fiscal_page, self.finance_page, 
             self.inventory_page, self.orders_page,
-            self.purchases_page, self.manual_page, self.history_page, 
+            self.delivery_page, self.purchases_page, self.manual_page, self.history_page,
             self.products_page, self.suppliers_page, self.settings_page, 
             self.import_page, self.dashboard_page
         ]
@@ -957,6 +984,7 @@ class MainWindow(QMainWindow):
             self.pos_page.reload_customers,
             self.products_page.load_products,
             self.history_page.load_sales,
+            self.delivery_page.load_deliveries,
         ):
             try:
                 callback()
@@ -1008,6 +1036,7 @@ class MainWindow(QMainWindow):
             self.add_nav("inventory.png", "Produtos", self.open_products_page)
             self.add_nav("stock_icon.png", "Estoque/Etiquetas", lambda: self.pages.setCurrentWidget(self.inventory_page))
             self.add_nav("inventory.png", "Pedidos", lambda: self.pages.setCurrentWidget(self.orders_page))
+            self.add_nav("shipping_icon.png", "Expedição", lambda: self.pages.setCurrentWidget(self.delivery_page))
             self.add_nav("pos.png", "Fiscal", lambda: self.pages.setCurrentWidget(self.fiscal_page))
             self.add_nav("finance_icon.png", "Financeiro", lambda: self.pages.setCurrentWidget(self.finance_page))
             self.toolbar.addSeparator()
@@ -1028,6 +1057,10 @@ class MainWindow(QMainWindow):
         
         elif code == "oficina":
             self.pages.setCurrentWidget(self.orders_page)
+
+        elif code in ("delivery", "expedicao"):
+            self.delivery_page.load_deliveries()
+            self.pages.setCurrentWidget(self.delivery_page)
 
         elif code == "fiscal":
             self.pages.setCurrentWidget(self.fiscal_page)
@@ -1053,6 +1086,14 @@ class MainWindow(QMainWindow):
             self.add_nav("users.png", "Agenda & CRM", lambda: self.pages.setCurrentWidget(crm_page))
             self.pages.setCurrentWidget(crm_page)
 
+        elif code == "salao":
+            beauty_salon_page = ensure_page(
+                "beauty_salon_page",
+                lambda: BeautySalonPage(self.client.base_url, bus=self.bus),
+            )
+            self.add_nav("users.png", "Salão", lambda: self.pages.setCurrentWidget(beauty_salon_page))
+            self.pages.setCurrentWidget(beauty_salon_page)
+
         elif code == "producao":
             production_page = ensure_page("production_page", lambda: ProductionPage(bus=self.bus))
             self.add_nav("shipping_icon.png", "Controle de Frota", lambda: self.pages.setCurrentWidget(production_page))
@@ -1070,6 +1111,7 @@ class MainWindow(QMainWindow):
 
         if self.current_role == "fthec_master":
             self.add_nav("settings.png", "Cadastro da Loja (F9)", lambda: self.pages.setCurrentWidget(self.settings_page))
+        self.add_nav("settings.png", "Sair do sistema", self.exit_system)
 
     def add_nav(self, icon_name, label, callback):
         act = QAction(get_icon(icon_name), label, self)
@@ -1089,8 +1131,12 @@ class MainWindow(QMainWindow):
         # Retorna para o login
         self.toolbar.hide(); self.pages.setCurrentWidget(self.login_page)
 
+    def exit_system(self):
+        if QMessageBox.question(self, "Sair do sistema", "Deseja realmente sair do sistema?") == QMessageBox.Yes:
+            QApplication.quit()
+
     def open_customers_window(self):
-        self.customers_win = CustomersWindow(self.api_base_url)
+        self.customers_win = CustomersWindow(self.api_base_url, bus=self.bus)
         self.customers_win.show()
 
     def open_dre_tab(self):

@@ -11,22 +11,33 @@ from PySide6.QtWidgets import (
 
 
 class StockDialog(QDialog):
-    def __init__(self, parent=None, *, product_name: str):
+    def __init__(self, parent=None, *, product_name: str, mode: str = "adjustment"):
         super().__init__(parent)
-        self.setWindowTitle(f"Ajustar estoque — {product_name}")
+        self.mode = mode
+        if self.mode == "entry":
+            self.setWindowTitle(f"Entrada de estoque - {product_name}")
+        else:
+            self.setWindowTitle(f"Ajustar estoque - {product_name}")
         self.setModal(True)
 
         layout = QVBoxLayout(self)
 
-        layout.addWidget(QLabel("Quantidade (use negativo para saída)"))
+        if self.mode == "entry":
+            layout.addWidget(QLabel("Quantidade de entrada"))
+        else:
+            layout.addWidget(QLabel("Quantidade (use negativo para saída)"))
         self.spin_qty = QSpinBox()
-        self.spin_qty.setRange(-1_000_000, 1_000_000)
-        self.spin_qty.setValue(0)
+        if self.mode == "entry":
+            self.spin_qty.setRange(1, 1_000_000)
+            self.spin_qty.setValue(1)
+        else:
+            self.spin_qty.setRange(-1_000_000, 1_000_000)
+            self.spin_qty.setValue(0)
         layout.addWidget(self.spin_qty)
 
         layout.addWidget(QLabel("Motivo"))
         self.txt_reason = QLineEdit()
-        self.txt_reason.setText("Ajuste")
+        self.txt_reason.setText("Compra / Entrada" if self.mode == "entry" else "Ajuste")
         layout.addWidget(self.txt_reason)
 
         buttons = QHBoxLayout()
@@ -49,4 +60,5 @@ class StockDialog(QDialog):
         self.accept()
 
     def values(self) -> tuple[int, str]:
-        return self.spin_qty.value(), self.txt_reason.text().strip() or "Ajuste"
+        default_reason = "Compra / Entrada" if self.mode == "entry" else "Ajuste"
+        return self.spin_qty.value(), self.txt_reason.text().strip() or default_reason

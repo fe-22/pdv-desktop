@@ -3,8 +3,9 @@ import os
 import time
 import threading
 import traceback
+import httpx
+import logging
 import uvicorn
-from datetime import datetime
 from pathlib import Path
 
 
@@ -36,6 +37,7 @@ from PySide6.QtGui import QIcon
 
 try:
     from app.ui.main_window import MainWindow
+    from app.ui import orders_page as orders_page_module
     from app.core.config import settings, ensure_app_data_layout
     from app.core.updater import notify_if_update_available
     try:
@@ -50,6 +52,39 @@ except ImportError as e:
     sys.exit(1)
 
 ensure_app_data_layout()
+
+
+def configure_runtime_logging() -> Path:
+    log_dir = Path(settings.app_data_dir) / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir / "runtime.log"
+    console_log_path = log_dir / "console.log"
+
+    logging.basicConfig(
+        filename=str(log_path),
+        filemode="a",
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(threadName)s | %(name)s | %(message)s",
+        encoding="utf-8",
+        force=True,
+    )
+
+    for stream_name in ("stdout", "stderr"):
+        stream = getattr(sys, stream_name, None)
+        try:
+            if stream is not None:
+                stream.write("")
+                continue
+        except Exception:
+            pass
+        setattr(sys, stream_name, open(console_log_path, "a", encoding="utf-8", buffering=1))
+
+    logging.info("Runtime log iniciado em %s", log_path)
+    logging.info("Console log iniciado em %s", console_log_path)
+    return log_path
+
+
+RUNTIME_LOG_PATH = configure_runtime_logging()
 
 API_PORT = settings.api_port
 API_HOST = settings.api_host
@@ -68,17 +103,50 @@ def run_database_migrations():
 # --- 4. SERVIDOR API ---
 def start_server():
     print(f"🚀 Iniciando Servidor em {API_URL}...")
+    logging.info("Iniciando servidor API em %s", API_URL)
     try:
         from app.api.server import app as fastapi_app
-        uvicorn.run(fastapi_app, host=API_HOST, port=API_PORT, log_level="error")
+        uvicorn.run(
+            fastapi_app,
+            host=API_HOST,
+            port=API_PORT,
+            log_level="error",
+            access_log=False,
+            loop="asyncio",
+            http="h11",
+        )
     except Exception as e:
+        logging.exception("Erro ao iniciar servidor API")
         print(f"❌ Erro no servidor: {e}")
+
+
+def wait_for_api_ready(timeout: float = 12.0) -> bool:
+    print("⏳ Aguardando API local...")
+    deadline = time.monotonic() + timeout
+    last_error = None
+
+    while time.monotonic() < deadline:
+        try:
+            with httpx.Client(base_url=API_URL, timeout=0.75) as client:
+                response = client.get("/health")
+                if response.status_code == 200:
+                    print("✅ API local pronta.")
+                    return True
+                last_error = f"HTTP {response.status_code}"
+        except Exception as exc:
+            last_error = exc
+        time.sleep(0.25)
+
+    print(f"⚠️ API local não respondeu em {timeout:.0f}s: {last_error}")
+    logging.warning("API local nao respondeu em %.0fs: %s", timeout, last_error)
+    return False
 
 # --- 5. EXECUÇÃO PRINCIPAL ---
 def main():
     app = QApplication(sys.argv)
-    app.setApplicationName("FTHEC ERP")
+    app.setApplicationName("FTHEC ERP Enterprise")
     app.setApplicationVersion(settings.app_version)
+    print(f"[DIAG] orders_page carregado: {Path(orders_page_module.__file__).resolve()}")
 
     try:
         candidates = []
@@ -111,16 +179,23 @@ def main():
     server_thread.start()
 
     print("⏳ Iniciando interface...")
-    time.sleep(1)
+    api_ready = wait_for_api_ready()
+    if not api_ready:
+        QMessageBox.warning(
+            None,
+            "API local",
+            "A API local ainda não respondeu. Algumas telas podem ficar sem dados até o serviço iniciar.\n\n"
+            f"Pasta de logs: {RUNTIME_LOG_PATH.parent}",
+        )
 
     try:
         window = MainWindow(api_base_url=API_URL)
         window.show()
         QTimer.singleShot(2500, lambda: notify_if_update_available(window))
-        
+
         # --- EXECUÇÃO DO APP ---
         exit_code = app.exec()
-        
+
         # --- GATILHO DE BACKUP DE SEGURANÇA AO FECHAR ---
         print("🛡️ Iniciando backup de segurança...")
         try:
@@ -130,9 +205,9 @@ def main():
                 print(f"✅ Backup concluído: {path_backup}")
         except Exception as be:
             print(f"⚠️ Falha no motor de backup: {be}")
-        
+
         sys.exit(exit_code)
-        
+
     except Exception as e:
         error_msg = f"Erro fatal ao abrir janela:\n{str(e)}\n\n{traceback.format_exc()}"
         print(error_msg)
